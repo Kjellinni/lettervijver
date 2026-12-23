@@ -513,6 +513,8 @@ def nieuwe_sessie():
 def hoofdsessie():
     """Wie het spel opent, komt in dezelfde sessie terecht. Er is pas een host als iemand meedoet."""
     global HOOFD
+    if HOOFD is not None and not HOOFD.spelers and HOOFD.ronde + len(HOOFD.historie):
+        SESSIES.pop(HOOFD.code, None)                  # iedereen is weg: de volgende groep begint met een lege stand
     if HOOFD is None or HOOFD.code not in SESSIES:
         HOOFD = nieuwe_sessie()
     if not HOOFD.spelers:

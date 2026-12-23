@@ -501,8 +501,12 @@ class Sessie:
 
     def erbij(self, naam, dier, prof=None, kijker=False):
         oud = next((q for q in self.spelers.values() if q.prof == prof), None) if prof in PROFIELEN else None
-        if oud and not self.actief(oud):               # zelfde speler komt terug: score blijft behouden
+        if oud and not kijker:                         # zelfde account komt terug of wisselt van toestel: score blijft behouden
             oud.token, oud.gezien = secrets.token_urlsafe(16), time.time()
+            if naam:
+                oud.naam = self.vrije_naam(naam, oud)
+            if dier in DIEREN + PROFIELEN[prof]['eigen']:
+                oud.dier = dier
             return oud
         if len(self.spelers) >= MAX_SPELERS:
             raise Fout('Deze sessie zit vol.')
@@ -1026,6 +1030,10 @@ def hoofdsessie():
     return HOOFD
 
 
+def s_alle(prof):
+    return [p for s in SESSIES.values() for p in s.spelers.values() if p.prof == prof]
+
+
 def verwerk(actie, d):
     if actie in ('nieuw', 'join'):
         lees_kaart(d.get('kaart'))
@@ -1037,6 +1045,14 @@ def verwerk(actie, d):
         s = hoofdsessie()
         h = s.spelers.get(s.host)
         return {'code': s.code, 'n': len(s.spelers), 'host': h.naam if h else '', 'ips': IPS, 'poort': POORT, 'extern': EXTERN}
+    if actie == 'account':                             # gegevens bij een profielcode, om een account op een ander toestel te kiezen
+        lees_kaart(d.get('kaart'))
+        code = re.sub('[^A-Z0-9]', '', str(d.get('profiel')).upper())
+        v = PROFIELEN.get(code)
+        if not v:
+            raise Fout('Deze code is niet gevonden. Kijk ze na, of speel eerst nog eens op je andere toestel.')
+        naam, dier, kleur = next(((p.naam, p.dier, p.kleur) for p in s_alle(code)), (v['naam'], v['dier'], v['kleur']))
+        return {'account': {'code': code, 'naam': naam or 'Speler', 'dier': dier, 'kleur': kleur, 'niv': niveau(v), 'look': look(v), 'stap': v['schelpen'], 'eigen': v['eigen']}}
     s = SESSIES.get(str(d.get('code', '')).upper())
     if not s:
         raise Fout('Deze sessie bestaat niet (meer).')

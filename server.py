@@ -580,8 +580,8 @@ class Sessie:
         return sum(self.speelt(p) and self.actief(p) for p in self.spelers.values()) >= MODI[spel]
 
     def open_stemming(self):
-        kan = [k for k in MODI if self.kan_spelen(k)]
-        self.stem = {'keuze': random.sample(kan, min(3, len(kan))), 'stemmen': {}, 'eind': 0, 'klaar': False, 'door': ''}
+        kan = [k for k in MODI if k != 'klassiek' and self.kan_spelen(k)]      # Klassiek staat er altijd bij
+        self.stem = {'keuze': ['klassiek'] + random.sample(kan, min(3, len(kan))), 'stemmen': {}, 'eind': 0, 'klaar': False, 'door': ''}
 
     def kies_spel(self, spel, door):
         self.inst['spel'] = spel
@@ -814,12 +814,14 @@ class Sessie:
     def bonussen(self, mee):
         """Extra punten en een zin over de afloop, per spelvorm. Een bonus is [tekst, [[speler, punten], ...]]."""
         m, spel, uit = self.m, self.inst['spel'], []
+        af = m['afloop'] = {}                          # de afloop in losse stukjes, zodat het scherm de winnaar groot kan tonen
         prest = m['prest'] = {}                        # wat iemand in deze spelvorm presteerde, voor de opdrachten
         naam = {p.id: p.naam for p in mee}
         if spel == 'reiger':
             over = sorted(m['leeft'], key=lambda i: -self.spelers[i].ronde if i in self.spelers else 0)
             if len(naam) > 1 and over and over[0] in naam:
                 win = over[0]
+                af.update(wie=[win], uit=[i for i in m['uit'] if i in naam])
                 prest[win] = {'reiger': 1}
                 goed = [i for i, g in m['gok'].items() if g == win and i in naam]
                 if goed:
@@ -828,6 +830,7 @@ class Sessie:
                 return uit, f'{naam[win]} is de laatste reiger!'
         elif spel == 'rik':
             n, ok = self.rik_niveau, m['punten'] >= m['doel']
+            af.update(wie=[p.id for p in mee] if ok else [], ok=ok, niveau=n, punten=m['punten'], doel=m['doel'])
             if ok:
                 prest.update({p.id: {'rik': n} for p in mee})
                 self.rik_niveau += 1
@@ -835,6 +838,7 @@ class Sessie:
             return uit, f"Niveau {n} gehaald! Volgende keer legt Rik de lat hoger." if ok else f"Rik wint: {m['punten']} van de {m['doel']} punten. Jullie proberen niveau {n} opnieuw."
         elif spel == 'gebied':
             a, b = m['bezit'].count(0), m['bezit'].count(1)
+            af.update(teams=[a, b], ploeg=-1 if a == b else int(b > a))
             if a != b:
                 w = int(b > a)
                 prest.update({p.id: {'gebied': 1} for p in mee if p.team == w})
@@ -845,6 +849,7 @@ class Sessie:
             lang = max((len(w) for p in mee for w in p.woorden), default=0)
             top = [p for p in mee if any(len(w) == lang for w in p.woorden)]
             if top:
+                af.update(wie=[p.id for p in top], woorden=[next(w for w in p.woorden if len(w) == lang) for p in top])
                 if len(mee) > 1:
                     prest.update({p.id: {'kans': 1} for p in top})
                 uit.append(['Langste woord', [[p.id, 10] for p in top]])
@@ -852,9 +857,11 @@ class Sessie:
         elif spel == 'eigen':
             prest.update({p.id: {'eigen': sum(w in m['namen'] for w in p.woorden)} for p in mee})
             gev = {w for p in mee for w in p.woorden} & m['namen']
+            af.update(namen=[[w, [p.id for p in mee if w in p.woorden]] for w in sorted(m['namen'])])
             return uit, f"Verstopt in deze vijver: {', '.join(sorted(m['namen'])) or 'niets'}. Jullie vonden er {len(gev)} van de {len(m['namen'])}."
         elif spel == 'estafette':
             tel = [sum(p.ronde for p in mee if p.team == t) for t in range(self.teams())]
+            af.update(teams=tel, ploeg=tel.index(max(tel)) if max(tel) > 0 and tel.count(max(tel)) == 1 else -1)
             if max(tel) > 0 and tel.count(max(tel)) == 1:
                 w = tel.index(max(tel))
                 prest.update({p.id: {'estafette': 1} for p in mee if p.team == w})
@@ -873,6 +880,8 @@ class Sessie:
                 uit.append(['Spion ontmaskerd' if betrapt else 'Juist geraden', goed])
             if not betrapt:
                 uit.append(['Spion ontsnapt', [[sp, 10]]])
+            af.update(spion=sp, betrapt=betrapt, vals=list(m['vals']), stemmen=[[i, v] for i, v in m['stem'].items() if i in naam and v in naam],
+                      wie=[i for i in naam if i != sp] if betrapt else [sp])
             vals = ', '.join(m['vals'])
             return uit, f"{naam[sp]} was de spion en {'is betrapt' if betrapt else 'ontsnapt'}! Valse woorden: {vals}."
         return uit, ''
@@ -911,7 +920,7 @@ class Sessie:
             if x[0] not in self.oplos or x[0] in self.m.get('namen', ()):
                 x.append('Vals woord' if spel == 'spion' else 'Verstopt woord')
         self.uitslag = {'nr': secrets.token_hex(4), 'aantal': len(self.oplos), 'samen': len(self.oplos & set(tel)), 'gemist': lang[:24],
-                        'langst': sorted(self.oplos, key=lambda w: (-len(w), w))[:6], 'bord': self.bord, 'vooraf': vooraf, 'lijst': lijst, 'spel': spel, 'kop': kop, 'nwoord': len(lijst)}
+                        'langst': sorted(self.oplos, key=lambda w: (-len(w), w))[:6], 'bord': self.bord, 'vooraf': vooraf, 'lijst': lijst, 'spel': spel, 'kop': kop, 'afloop': self.m.get('afloop', {}), 'nwoord': len(lijst)}
         lijst += [['', wie, tekst] for tekst, wie in bonus]
         self.basis = max(1.4, min(3.2, 90 / max(1, len(lijst))))
         self.onthul, self.per = time.time() + 1, self.basis / self.inst['tempo']
@@ -996,7 +1005,7 @@ class Sessie:
                 'tvthema': PROFIELEN[self.spelers[self.host].prof]['thema'] if self.host in self.spelers else 'vijver',
                 'voor': p.voor, 'prof': profielbeeld(v, hebp),
                 'spelers': [{'id': q.id, 'naam': q.naam, 'dier': q.dier, 'kleur': q.kleur, 'niv': niveau(PROFIELEN[q.prof]), 'look': look(PROFIELEN[q.prof]), 'team': q.team, 'totaal': q.totaal + (q.ronde if live else 0),
-                             'ronde': 0 if self.fase == 'wijs' else q.ronde, 'n': len(q.woorden), 'aan': self.actief(q), 'kijkt': q.kijker, 'speelt': self.speelt(q)} for q in self.spelers.values()]}
+                             'ronde': 0 if self.fase == 'wijs' else q.ronde, 'n': len(q.woorden), 'alles': len(q.alles), 'aan': self.actief(q), 'kijkt': q.kijker, 'speelt': self.speelt(q)} for q in self.spelers.values()]}
 
 
 HOOFD, EXTERN = None, False      # de gedeelde sessie, en of er al een ander toestel binnenkwam
@@ -1160,6 +1169,9 @@ def verwerk(actie, d):
             s.onthul = 0
         elif s.onthult() and d.get('tempo') in OPTIES['tempo']:
             s.zet_tempo(d['tempo'])
+    elif actie == 'verwijder' and (p.kijker or p.id == s.host):      # ook tijdens een ronde, en ook vanop het grote scherm
+        if d.get('wie') != p.id and s.spelers.pop(str(d.get('wie')), None):
+            s.tik()
     elif actie == 'weg':
         del s.spelers[p.id]
         s.tik()
@@ -1193,8 +1205,6 @@ def verwerk(actie, d):
             if not q or not s.actief(q) or q.kijker:
                 raise Fout('Deze speler is niet verbonden.')
             s.host, s.inst['mee'] = q.id, True
-        elif actie == 'verwijder' and d.get('wie') != p.id:
-            s.spelers.pop(str(d.get('wie')), None)
     return {**extra, 'beeld': s.beeld(p, d.get('heb'), d.get('hebp'))}
 
 

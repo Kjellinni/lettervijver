@@ -181,6 +181,7 @@ fieldset small{grid-column:2;font-size:14px}
 .podium .wint .d-buiging .lijf{animation:d-buiging 1.8s 2.4s infinite ease-in-out}@keyframes d-buiging{0%,30%,100%{transform:none}55%,75%{transform:rotate(38deg) translateY(6px)}}
 .podium .wint .d-raket .lijf{animation:d-raket 2.6s 2.4s infinite cubic-bezier(.5,0,.4,1)}@keyframes d-raket{0%,12%{transform:scale(1.08,.88)}45%{transform:translateY(-330px) scale(.9,1.15)}46%{transform:translateY(-330px) rotate(180deg)}85%,100%{transform:rotate(360deg)}}
 .podium .wint .d-reigerpas .lijf{animation:d-reigerpas 1.6s 2.4s infinite steps(4)}@keyframes d-reigerpas{0%{transform:translateX(-18px) rotate(-10deg)}50%{transform:translateX(18px) rotate(12deg)}100%{transform:translateX(-18px) rotate(-10deg)}}
+#wt{background:var(--card);border-radius:24px;padding:4px 16px 6px;min-width:86px;text-align:center!important;display:grid;align-content:center;justify-items:center}#wt .num{line-height:1.1}#wt span{font-size:13px;line-height:1.2}#spel.tv #wt{display:none}#spel:not(.tv) .stat>div:first-child{display:grid;align-content:center;padding-left:18px;padding-right:18px}@media(max-width:370px){#spel.vorm2:not(.tv) #rl{font-size:13px}}#wt.plus .num{animation:op .3s}
 /* Spelvormen */
 .mg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:8px}.mg button{height:auto;text-align:left;padding:10px 14px 10px 10px;border-radius:22px;background:var(--soft);display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 10px;align-items:center;font:500 14px/1.35 Nunito,system-ui,sans-serif}.mg button svg{grid-row:1/3;width:44px;height:44px;align-self:start}.mg b{font:600 18px/1.25 Fredoka,Nunito,sans-serif}.mg [aria-pressed=true]{box-shadow:inset 0 0 0 4px var(--pad)}.mg button:disabled{opacity:1}.mg button.weinig{opacity:.55}.mg small{font-weight:700}
 .nk{display:grid;gap:8px}.nk textarea{width:100%;min-height:74px;font:600 16px/1.4 Nunito,sans-serif;border:0;border-radius:16px;padding:10px 14px;background:var(--soft);color:var(--ink);resize:vertical}
@@ -203,7 +204,7 @@ fieldset small{grid-column:2;font-size:14px}
 </style>
 <section id="spel" hidden>
  <div class="kol links"><div class="hr"><div class="host" data-host></div><div class="say" id="st"></div></div><div class="box"><h2>Tussenstand</h2><div class="tms"></div><ul class="sp" id="stand"></ul></div><button id="stop" class="line">Ronde stoppen</button></div>
- <div class="mid" id="mid"><div class="stat"><div><span id="rl"></span><b class="num" id="tijd"></b></div><div class="mij"><span>Plaats</span><b class="num" id="plek"></b></div><div class="mij"><span>Deze ronde</span><b class="num" id="score">0</b></div></div>
+ <div class="mid" id="mid"><div class="stat"><div><span id="rl"></span><b class="num" id="tijd"></b></div><div id="wt" role="status"><b class="num">0</b><span>woorden</span></div><div class="mij"><span>Plaats</span><b class="num" id="plek"></b></div><div class="mij"><span>Deze ronde</span><b class="num" id="score">0</b></div></div>
   <div class="bar"><i id="fill"></i></div><div id="word" aria-hidden="true"></div><div id="md" role="status"></div><div style="position:relative"><div id="board"></div></div>
   <div class="tools"><button id="undo">Terug</button><button id="clear">Wissen</button><button id="send" class="main">Klaar</button></div>
   <div id="extra"></div>
@@ -586,6 +587,7 @@ function wijs(){const x=S.spel,m=x.mee&&mij().speelt;wijsEind=performance.now()+
 $('wjl').onclick=e=>{const b=e.target.closest('[data-wijs]');if(b){toon([330,440]);stuur('wijs',{wie:b.dataset.wijs})}};
 setInterval(()=>{const f=(e,t)=>{const s=Math.max(0,Math.ceil((t-performance.now())/1000));$(e).textContent=s};if(!$('uit').hidden&&S?.stem)f('sto',stemEind);if(!$('wijs').hidden)f('wjo',wijsEind)},200);
 // Spelvorm tijdens een ronde: statusregel bij de klok, vak onder het rooster en zijpaneel op het grote scherm
+function telWoord(){const n=(O||S).mijn.length,e=$('wt'),b=e.firstChild;if(b.textContent===String(n))return;e.classList.toggle('plus',n>+b.textContent);b.textContent=n;e.lastChild.textContent=n===1?'woord':'woorden'}
 let vormEind=0,vraagtOp=false,wilWoord=null,wasBeurt=false;
 const beurt=()=>performance.now()>=vormEind?S.spel.straks:S.spel.beurt,wieIs=id=>S.spelers.find(p=>p.id===id);
 const magNu=()=>{const k=S.inst.spel,x=S.spel;return k==='reiger'?x.leeft.includes(S.ik):k==='kans'?!S.mijn.length:k==='estafette'?beurt().includes(S.ik):true};
@@ -594,7 +596,7 @@ function vormStart(){const k=S.inst.spel,x=S.spel,a=$('aftel');wilWoord=null;was
  if(k==='spion'&&m.speelt)u=x.spion?'Jij bent de spion! De vier woorden onder het rooster bestaan niet, maar tellen voor jou dubbel. Laat niets merken.':'Jij bent geen spion. Onder het rooster krijg je vier echte woorden als hulp. Let op wie rare woorden vindt.';
  if(k==='rik')u=`Niveau ${x.niveau}: haal samen ${x.doel} punten. Elk nieuw woord telt een keer.`;if(k==='eigen')u=`In dit rooster ${x.n===1?'zit 1 verstopt woord':`zitten ${x.n} verstopte woorden`}, elk goed voor 10 punten.`;
  a.classList.add('uitleg');a.innerHTML=`${SPEL[k][3]}<h3>${SPEL[k][0]}</h3><p>${u}</p><span></span>`}
-function vormStand(){const k=S.inst.spel,x=S.spel,m=mij(),e=$('spel').classList,uit=k==='reiger'&&m.speelt&&S.bord&&!x.leeft.includes(S.ik);if(x?.over!=null)vormEind=performance.now()+x.over*1000;
+function vormStand(){telWoord();const k=S.inst.spel,x=S.spel,m=mij(),e=$('spel').classList,uit=k==='reiger'&&m.speelt&&S.bord&&!x.leeft.includes(S.ik);if(x?.over!=null)vormEind=performance.now()+x.over*1000;
  e.toggle('vorm2',k!=='klassiek');e.toggle('laag',k==='kans'||k==='spion');e.toggle('eruit',uit);
  $$('#board .t').forEach((t,i)=>{const b=k==='gebied'?x.bezit?.[i]:-1;t.classList.toggle('e0',b===0);t.classList.toggle('e1',b===1)});
  let h='';if(m.speelt&&S.bord){
@@ -733,7 +735,7 @@ let O=null;const OEF=`vis maan roos boer kat hond boom steen been neus oor arm h
 async function oefen(duel){duel=duel===true;const b=$('oefen'),k=$('onog');b.disabled=k.disabled=true;const j=await stuur(duel?'duel':'oefen');b.disabled=k.disabled=false;const og=j?.oefen||j?.duel;if(!og||S?.fase!=='lobby')return;
  const w=og.woorden,m=OEF.filter(x=>w.includes(x));O={fase:'spel',inst:{bord:4,min:3},bord:og.bord,goud:-1,duur:duel?60:15,doel:og.doel||0,woorden:new Set(w),mijn:[],eind:0,klaar:false};
  sel=[];rot=0;laatst=-1;sleep=null;clearTimeout(mt);hint=kies(m.length?m:w.filter(x=>x.length===3));$('spel').classList.remove('tv','laag','eruit');$('extra').innerHTML=oud.extra='';$('spel').classList.add('oef');$('oef').hidden=false;$('onog').hidden=true;if(duel){hint='';gevonden=1e12}$('ofw').innerHTML='';$('spel').classList.toggle('vorm2',duel);$('oweg').textContent=duel?'Stoppen':'Terug naar de lobby';$('oft').textContent=duel?`Rik vraagt ${og.doel} punten in 60 seconden. De klok start bij je eerste letter.`:'Veeg over de letters. De klok start bij je eerste letter.';if(duel)$('rl').textContent=`0 van ${og.doel} punten`;scherm('spel');teken();leeg();toonHint();tik()}
-function oefTik(){const l=O.klaar?0:O.eind?Math.max(0,(O.eind-performance.now())/1000):O.duur,s=Math.ceil(l);$('tijd').textContent=(s/60|0)+':'+String(s%60).padStart(2,'0');$('fill').style.width=l/O.duur*100+'%';haast(s);
+function oefTik(){telWoord();const l=O.klaar?0:O.eind?Math.max(0,(O.eind-performance.now())/1000):O.duur,s=Math.ceil(l);$('tijd').textContent=(s/60|0)+':'+String(s%60).padStart(2,'0');$('fill').style.width=l/O.duur*100+'%';haast(s);
  if(s!==laatst){laatst=s;if(s<=10&&s)toon([220,165],'triangle',.1)}
  if(!s&&!O.klaar){O.klaar=true;sel=[];sleep=null;toonSel();clearTimeout(mt);hint='';toonHint();if(O.doel)return duelKlaar();const n=O.mijn.length,p=O.mijn.reduce((a,x)=>a+x[1],0);$('onog').hidden=false;$('oft').textContent=n?`${n} ${n===1?'woord':'woorden'}, goed voor ${p} ${p===1?'punt':'punten'}. ${n>2?'Jij bent er klaar voor!':'Dat begint te lukken.'}`:'Nog geen woord. Probeer het gerust nog eens.'}}
 function oefWoord(w){if(O.mijn.some(x=>x[0]===w)){meld('al',`${w.toUpperCase()} had je al`);return toon([220,170],'triangle')}if(!O.woorden.has(w)){meld('bad',`${w} staat niet in de lijst`);return toon([220,170],'triangle')}

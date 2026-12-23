@@ -152,6 +152,9 @@ fieldset small{grid-column:2;font-size:14px}
 #spel:not(.tv){grid-template-columns:minmax(0,1fr);max-width:none;width:100%;margin:0;align-items:center}#spel:not(.tv) #board{width:min(100%,calc(100dvh - 190px),680px)}#spel:not(.tv) .stat{justify-content:center}#spel:not(.tv) .stat>div:first-child{background:var(--card);border-radius:24px;padding:4px 26px 6px}#spel:not(.tv){align-items:start}
 #spel.tv #board{width:min(100%,calc(100dvh - 190px))}
 #spel.tv{grid-template-columns:minmax(0,1fr);justify-items:center;max-width:none}#spel.tv .mid{width:min(100%,900px)}#spel.tv .links{order:2}#spel.tv .stat{justify-content:center;text-align:center}#spel.tv .stat>div:first-child{background:var(--card);border-radius:24px;padding:6px 30px 8px}#spel.tv #tijd{font-size:60px}
+/* Laatste 10 seconden: enkel de klok kleurt en klopt. Geel, en vanaf 5 seconden rood. */
+#spel .hurry .stat>div:first-child{background:#ffd23f;color:#0c3338;animation:hartslag 1s infinite}#spel .hurry #tijd{color:inherit}#spel .hurry.rood .stat>div:first-child{background:#b3264a;color:#fff}#spel .hurry.rood .bar i{background:#b3264a}
+@keyframes hartslag{0%,45%,100%{transform:none}12%{transform:scale(1.16)}22%{transform:scale(1.03)}32%{transform:scale(1.1)}}
 </style>
 <section id="spel" hidden>
  <div class="kol links"><div class="hr"><div class="host" data-host></div><div class="say" id="st"></div></div><div class="box"><h2>Tussenstand</h2><div class="tms"></div><ul class="sp" id="stand"></ul></div><button id="stop" class="line">Ronde stoppen</button></div>
@@ -538,11 +541,12 @@ let ij=false;addEventListener('keydown',e=>{if(!speelt()||$('dlg').open||e.ctrlK
  else if(/^[a-z]$/.test(k)){if(k==='j'&&ij){ij=false;return}ij=false;let p=zoek(woord()+k);if(!p&&k==='i'){p=zoek(woord()+'ij');ij=!!p}if(p){sel=p;toonSel()}else toon([200],'triangle',.05)}});
 $('undo').onclick=()=>{sel=sel.slice(0,-1);toonSel()};$('clear').onclick=()=>{sel=[];toonSel()};$('send').onclick=dienIn;
 addEventListener('resize',()=>{if(S?.fase==='spel')toonSel()});
+function haast(s){$('mid').classList.toggle('hurry',s>0&&s<=10);$('mid').classList.toggle('rood',s>0&&s<=5)}
 function tik(){if(S?.onthul&&!$('onthul').hidden)return onthul();if(S?.fase!=='spel')return;const nu=performance.now();
- if(!S.bord){const a=Math.ceil((aft-nu)/1000);$('aftel').lastChild.textContent=Math.max(1,Math.min(3,a));$('tijd').textContent=(S.inst.tijd/60|0)+':00';$('fill').style.width='100%';if(a!==laatst){laatst=a;if(a>0&&a<4)toon([440],'sine',.08);if(a<=0)stuur('stand')}return}
- const l=Math.max(0,(eind-nu)/1000),s=Math.ceil(l);$('tijd').textContent=(s/60|0)+':'+String(s%60).padStart(2,'0');$('fill').style.width=Math.min(100,l/S.inst.tijd*100)+'%';$('mid').classList.toggle('hurry',s<=10);
+ if(!S.bord){haast(0);const a=Math.ceil((aft-nu)/1000);$('aftel').lastChild.textContent=Math.max(1,Math.min(3,a));$('tijd').textContent=(S.inst.tijd/60|0)+':00';$('fill').style.width='100%';if(a!==laatst){laatst=a;if(a>0&&a<4)toon([440],'sine',.08);if(a<=0)stuur('stand')}return}
+ const l=Math.max(0,(eind-nu)/1000),s=Math.ceil(l);$('tijd').textContent=(s/60|0)+':'+String(s%60).padStart(2,'0');$('fill').style.width=Math.min(100,l/S.inst.tijd*100)+'%';haast(s);
  if(!hint&&!hb&&l>1&&nu-gevonden>15000&&speelt())vraagHint();
- if(s!==laatst){laatst=s;if(s===30)rik('st','Nog 30 seconden.');if(s===10)rik('st','Laatste 10 seconden!','yes');if(s<=10&&s)toon([880],'sine',.05);if(!s){sel=[];toonSel();setTimeout(()=>stuur('stand'),150)}}}
+ if(s!==laatst){laatst=s;if(s===30)rik('st','Nog 30 seconden.');if(s===10)rik('st','Laatste 10 seconden!','yes');if(s<=10&&s)toon([220,165],'triangle',.1);if(!s){sel=[];toonSel();setTimeout(()=>stuur('stand'),150)}}}
 setInterval(tik,150);
 
 if(!$('vijver').firstChild)zetThema('vijver');

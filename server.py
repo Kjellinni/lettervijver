@@ -549,6 +549,11 @@ def verwerk(actie, d):
         extra['antwoord'] = s.woord(p, d.get('pad'))
     elif actie == 'hint':
         extra['hint'] = s.geef_hint(p)
+    elif actie == 'oefen':                              # los oefenraster in de lobby, zonder punten
+        if s.fase != 'lobby':
+            raise Fout('Oefenen kan enkel in de lobby.')
+        b, o = maak_bord(4, 3)
+        return {'oefen': {'bord': b, 'woorden': sorted(o)}}
     elif actie == 'ik':
         if 'naam' in d:
             p.naam = s.vrije_naam(d['naam'], p)

@@ -1045,6 +1045,15 @@ def verwerk(actie, d):
         s = hoofdsessie()
         h = s.spelers.get(s.host)
         return {'code': s.code, 'n': len(s.spelers), 'host': h.naam if h else '', 'ips': IPS, 'poort': POORT, 'extern': EXTERN}
+    if actie == 'wisaccount':                          # wie de code heeft, mag het account wissen
+        code = re.sub('[^A-Z0-9]', '', str(d.get('profiel')).upper())
+        for s in SESSIES.values():
+            for p in [p for p in s.spelers.values() if p.prof == code]:
+                del s.spelers[p.id]
+            s.tik()
+        if PROFIELEN.pop(code, None):
+            bewaar_scores()
+        return {'gewist': True}
     if actie == 'account':                             # gegevens bij een profielcode, om een account op een ander toestel te kiezen
         lees_kaart(d.get('kaart'))
         code = re.sub('[^A-Z0-9]', '', str(d.get('profiel')).upper())

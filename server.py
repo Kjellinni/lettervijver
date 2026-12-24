@@ -551,6 +551,7 @@ class Speler:
         self.prof, self.sinds, self.kijker = None, time.time(), False
         self.laatst, self.hint, self.voor = 0, '', 0
         self.toestel, self.beheer = '', False          # beheer: dit grote scherm mag spelers van boord zetten
+        self.klaar = False                             # klaar voor de volgende ronde
         self.laat, self.duel = False, None             # vond een woord op de valreep, en lopend duel met Rik
 
 
@@ -711,7 +712,7 @@ class Sessie:
             self.bord, self.oplos = maak_bord(n, self.inst['min'])
         self.goud = random.randrange(n * n) if self.inst['goud'] and spel not in ('gebied', 'kans') else -1
         for p in self.spelers.values():
-            p.woorden, p.ronde, p.nieuw, p.laatst, p.hint, p.laat = {}, 0, [], 0, '', False
+            p.woorden, p.ronde, p.nieuw, p.laatst, p.hint, p.laat, p.klaar = {}, 0, [], 0, '', False, False
         if spel == 'kans':
             duur = 60
         elif spel == 'reiger':
@@ -1014,7 +1015,8 @@ class Sessie:
         self.historie.append({PROFIELEN[p.prof]['id']: p.ronde for p in mee})
         self.naar_ranglijst(mee, tot)
         for p in mee:
-            self.wie[PROFIELEN[p.prof]['id']] = {'naam': p.naam, 'dier': p.dier, 'kleur': p.kleur, 'niv': niveau(PROFIELEN[p.prof]), 'look': look(PROFIELEN[p.prof])}
+            oud, echt = self.wie.get(PROFIELEN[p.prof]['id'], {}), [w for w in p.woorden if w in self.oplos]
+            self.wie[PROFIELEN[p.prof]['id']] = {'w': oud.get('w', 0) + len(echt), 'uq': oud.get('uq', 0) + sum(tel[w] == 1 for w in echt), 'lang': max([oud.get('lang', ''), *echt], key=len), 'naam': p.naam, 'dier': p.dier, 'kleur': p.kleur, 'niv': niveau(PROFIELEN[p.prof]), 'look': look(PROFIELEN[p.prof])}
         lang = sorted(self.oplos - set(tel), key=lambda w: (-len(w), w))
         # elk gevonden woord met wie het vond en hoeveel punten die kreeg, eerst gedeelde, dan unieke woorden
         lijst = sorted(([w, [[p.id, p.woorden[w]] for p in mee if w in p.woorden]] for w in tel), key=lambda x: (len(x[1]) == 1, punten(x[0]), len(x[0]), x[0]))
@@ -1053,7 +1055,7 @@ class Sessie:
         self.fase, self.ronde, self.uitslag, self.stem, self.rik_niveau = 'lobby', 0, None, None, 1
         for p in self.spelers.values():
             p.totaal = p.ronde = p.uniek = p.mis = 0
-            p.alles, p.woorden = [], {}
+            p.alles, p.woorden, p.klaar = [], {}, False
 
     def sessiestand(self):
         hoog = [max(h.values(), default=0) for h in self.historie]
@@ -1110,7 +1112,7 @@ class Sessie:
                 'tvthema': PROFIELEN[self.spelers[self.host].prof]['thema'] if self.host in self.spelers else 'vijver',
                 'voor': p.voor, 'prof': profielbeeld(v, hebp),
                 'spelers': [{'id': q.id, 'naam': q.naam, 'dier': q.dier, 'kleur': q.kleur, 'niv': niveau(PROFIELEN[q.prof]), 'look': look(PROFIELEN[q.prof]), 'team': q.team, 'totaal': q.totaal + (q.ronde if live else 0),
-                             'ronde': 0 if self.fase == 'wijs' else q.ronde, 'n': len(q.woorden), 'alles': len(q.alles), 'aan': self.actief(q), 'kijkt': q.kijker, 'speelt': self.speelt(q), 'beheer': q.beheer} for q in self.spelers.values()]}
+                             'ronde': 0 if self.fase == 'wijs' else q.ronde, 'n': len(q.woorden), 'alles': len(q.alles), 'aan': self.actief(q), 'kijkt': q.kijker, 'speelt': self.speelt(q), 'beheer': q.beheer, 'klaar': q.klaar} for q in self.spelers.values()]}
 
 
 HOOFD, EXTERN = None, False      # de gedeelde sessie, en of er al een ander toestel binnenkwam
@@ -1326,6 +1328,9 @@ def verwerk(actie, d):
         st = s.stem
         if st and not st['klaar'] and not s.onthult() and s.speelt(p) and d.get('spel') in st['keuze']:
             st['stemmen'][p.id] = d['spel']
+    elif actie == 'klaar':                             # klaar voor de volgende ronde
+        if s.fase in ('uitslag', 'einde') and not s.onthult() and s.speelt(p):
+            p.klaar = d.get('aan') is True
     elif actie == 'gok':                               # wie eruit ligt, voorspelt een keer de winnaar
         if s.fase == 'spel' and s.inst['spel'] == 'reiger' and p.id in s.m['uit'] and p.id not in s.m['gok'] and d.get('wie') in s.m['leeft'] and len(s.m['leeft']) > 1:
             s.m['gok'][p.id] = d['wie']

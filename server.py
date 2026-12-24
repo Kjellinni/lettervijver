@@ -281,6 +281,16 @@ def krijg(v, item, bron):
     return [{'soort': 'item', 'id': item, 'bron': bron}]
 
 
+TEMPO = {1: 1.8, 2: 1, 3: .4}                          # rustig, normaal, snel
+
+
+def toontijden(lijst, spel):
+    """Seconden per onthuld woord op normaal tempo. Lange woorden en bonussen krijgen meer tijd, veel woorden samen wat minder."""
+    w = [0 if not x[0] else 4.5 if spel == 'kans' else 2.8 if len(x) > 2 else 2.4 if len(x[0]) > 6 else 1.7 if len(x[0]) > 4 else 1.3 for x in lijst]
+    f = max(.6, min(1.3, 60 / max(1, sum(w)))) if spel != 'kans' else min(1, 50 / max(1, sum(w)))
+    return [round(n * f, 2) or 4 for n in w]
+
+
 def geef_kist(v, item, bron):
     """Een vrijgespeelde kist komt dicht in de galerij. De speler opent ze zelf."""
     if not item:
@@ -814,7 +824,7 @@ class Sessie:
         return p.hint
 
     def onthult(self):
-        return self.uitslag is not None and time.time() < self.onthul + self.per * len(self.uitslag['lijst'])
+        return self.uitslag is not None and time.time() < self.onthul + self.per * sum(self.uitslag['gew'])
 
     def klaar(self):
         if self.inst['spel'] == 'spion' and self.fase == 'spel':      # eerst wijst iedereen de spion aan
@@ -945,10 +955,8 @@ class Sessie:
         self.uitslag = {'nr': secrets.token_hex(4), 'aantal': len(self.oplos), 'samen': len(self.oplos & set(tel)), 'gemist': lang[:24],
                         'langst': sorted(self.oplos, key=lambda w: (-len(w), w))[:6], 'bord': self.bord, 'vooraf': vooraf, 'lijst': lijst, 'spel': spel, 'kop': kop, 'afloop': self.m.get('afloop', {}), 'nwoord': len(lijst)}
         lijst += [['', wie, tekst] for tekst, wie in bonus]
-        self.basis = max(1.4, min(3.2, 90 / max(1, len(lijst))))
-        if spel == 'kans':                             # een woord per speler: elk woord krijgt rustig de tijd
-            self.basis = max(5, min(9, 100 / max(1, len(lijst))))
-        self.onthul, self.per = time.time() + 1, self.basis / self.inst['tempo']
+        self.uitslag['gew'] = toontijden(lijst, spel)
+        self.onthul, self.per = time.time() + 1.5, TEMPO[self.inst['tempo']]
         self.fase = 'einde' if self.ronde >= self.inst['rondes'] else 'uitslag'
         if self.fase == 'einde':
             self.uitslag['prijzen'] = self.prijzen(mee)
@@ -984,8 +992,8 @@ class Sessie:
 
     def zet_tempo(self, t):
         nu = time.time()
-        gedaan = (nu - self.onthul) / self.per          # zoveel woorden zijn al getoond
-        self.inst['tempo'], self.per = t, self.basis / t
+        gedaan = (nu - self.onthul) / self.per          # zover staat de onthulling al
+        self.inst['tempo'], self.per = t, TEMPO[t]
         self.onthul = nu - gedaan * self.per
 
     def beeld_spel(self, p, nu):

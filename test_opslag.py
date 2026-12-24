@@ -154,7 +154,7 @@ def main():
     j = api('join', code=ik[1]['code'], naam='Bram', profiel=codes[1])
     bram = {'code': ik[1]['code'], 'id': j['id'], 'token': j['token']}
     oude_kaart, gb = j['beeld']['prof']['kaart'], api('geschiedenis', **bram)
-    assert j['beeld']['prof']['alles'] >= 1 and api('opnieuw', **bram, zeker='opnieuw')['beeld']['prof']['alles'] == 0
+    assert j['beeld']['prof']['alles'] >= 1 and api('wisalles', **bram, zeker='opnieuw')['beeld']['prof']['alles'] == 0
     stop(p)
     p = start()
     a = api('account', profiel=codes[1], kaart=oude_kaart)['account']

@@ -1635,7 +1635,7 @@ def verwerk(actie, d):
         dieptes.duik(v)
         p.voor, p.nieuw = v['schelpen'], []
         bewaar_scores(p.prof)
-    elif actie == 'opnieuw':                           # alles wat je verzamelde wissen, pas na een dubbele bevestiging
+    elif actie == 'wisalles':                          # alles wat je verzamelde wissen, pas na een dubbele bevestiging
         if d.get('zeker') != 'opnieuw':
             raise Fout('Typ eerst het woord opnieuw.')
         if any(b.fase in ('spel', 'wijs', 'veiling') and any(q.prof == p.prof for q in b.spelers.values()) for b in SESSIES.values()):

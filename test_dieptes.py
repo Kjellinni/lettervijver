@@ -99,12 +99,12 @@ print('ok  onderduiken kan niet tijdens een ronde of te vroeg, en goud kan je aa
 v.update(schelpen=200, diep=2, basis=95, eigen=['kat', 'otter'], goud=['eend'], items=['h1'], woorden=900, punten=1500, rondes=60, winst=9, langste='waterlelie', thema='rivier', dier='otter', stijl={'hoed': 'h1'})
 S.look(v), S.teller(v)
 p.dier, kopie, pak = 'otter', S.maak_kaart(v), S.maak_pak('BBBBBBBB')
-assert 'fout' in doe('opnieuw') and 'fout' in doe('opnieuw', zeker=True) and v['schelpen'] == 200
+assert 'fout' in doe('wisalles') and 'fout' in doe('wisalles', zeker=True) and v['schelpen'] == 200
 s.fase, s.start, s.eind = 'spel', time.time() + 60, time.time() + 90
-assert 'fout' in doe('opnieuw', zeker='opnieuw') and v['schelpen'] == 200
+assert 'fout' in doe('wisalles', zeker='opnieuw') and v['schelpen'] == 200
 s.fase = 'lobby'
 voor = S.cijfers(v)
-b = doe('opnieuw', zeker='opnieuw')['beeld']
+b = doe('wisalles', zeker='opnieuw')['beeld']
 q = b['prof']
 assert not (q['stap'] or q['alles'] or q['diep'] or q['eigen'] or q['goud'] or q['items'] or q['stijl'] or q['dicht'] or q['keuze'] or q['duik']) and q['thema'] == 'vijver' and q['open'] == ['vijver'], q
 assert not any(m[1] or m[4] for m in q['mijl']) and b['spelers'][0]['dier'] == 'eend' and p.prof == 'BBBBBBBB'
@@ -120,3 +120,7 @@ S.PROFIELEN['BBBBBBBB']['t'] = time.time() + 99                              # o
 S.neem_over('BBBBBBBB', later)
 assert S.PROFIELEN['BBBBBBBB']['schelpen'] == 0
 print('ok  opnieuw beginnen wist enkel wat je verzamelde, en een oude kopie zet niets terug')
+
+s.fase = 'uitslag'
+assert doe('opnieuw')['beeld']['fase'] == 'lobby'                            # terug naar de lobby is iets anders dan alles wissen
+print('ok  de host kan nog altijd terug naar de lobby')

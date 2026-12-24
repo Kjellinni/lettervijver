@@ -937,6 +937,8 @@ class Sessie:
         lang = sorted(self.oplos - set(tel), key=lambda w: (-len(w), w))
         # elk gevonden woord met wie het vond en hoeveel punten die kreeg, eerst gedeelde, dan unieke woorden
         lijst = sorted(([w, [[p.id, p.woorden[w]] for p in mee if w in p.woorden]] for w in tel), key=lambda x: (len(x[1]) == 1, punten(x[0]), len(x[0]), x[0]))
+        if spel == 'kans':                             # van kort naar lang, dus het winnende woord komt als laatste
+            lijst.sort(key=lambda x: (len(x[0]), x[0]))
         for x in lijst:                                # vals woord of verstopte naam krijgt een eigen etiket
             if x[0] not in self.oplos or x[0] in self.m.get('namen', ()):
                 x.append('Vals woord' if spel == 'spion' else 'Verstopt woord')
@@ -944,6 +946,8 @@ class Sessie:
                         'langst': sorted(self.oplos, key=lambda w: (-len(w), w))[:6], 'bord': self.bord, 'vooraf': vooraf, 'lijst': lijst, 'spel': spel, 'kop': kop, 'afloop': self.m.get('afloop', {}), 'nwoord': len(lijst)}
         lijst += [['', wie, tekst] for tekst, wie in bonus]
         self.basis = max(1.4, min(3.2, 90 / max(1, len(lijst))))
+        if spel == 'kans':                             # een woord per speler: elk woord krijgt rustig de tijd
+            self.basis = max(5, min(9, 100 / max(1, len(lijst))))
         self.onthul, self.per = time.time() + 1, self.basis / self.inst['tempo']
         self.fase = 'einde' if self.ronde >= self.inst['rondes'] else 'uitslag'
         if self.fase == 'einde':

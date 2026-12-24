@@ -3,7 +3,7 @@
 Start met:  python server.py        (kies zelf een poort met: python server.py 8080)
 De server bewaakt sessies, tijd, geldige woorden en scores. Browsers vragen elke seconde de stand op.
 """
-import base64, hashlib, hmac, json, math, os, random, re, secrets, socket, sys, threading, time, unicodedata, webbrowser, zlib
+import base64, gzip, hashlib, hmac, json, math, os, random, re, secrets, socket, sys, threading, time, unicodedata, webbrowser, zlib
 from bisect import bisect_left
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -150,7 +150,7 @@ def valse_woorden(bord, n, aantal=4):
         if 4 <= len(w) <= 6:
             k = KLANK.get(w[-2:] + '$', 0)
             j = bisect_left(W, w)
-            if k >= 25 and not (j < len(W) and W[j] == w):
+            if k >= 25 and not (j < len(W) and W[j] == w) and not GROF.search(w):
                 uit[w] = (som + math.log(k)) / (len(w) + 1) + .12 * len(w)
         if len(w) < 6:
             for j in B[i]:
@@ -167,11 +167,14 @@ def valse_woorden(bord, n, aantal=4):
     return random.sample(keus, min(aantal, len(keus)))
 
 
+GROF = re.compile('neuk|kut|lul|hoer|tiet|slet|geil|neger|porn|trut|snol|pedo|spast|kloot|klote|seks|dildo|nikker')
 GEEN_HINT = {'kut', 'lul', 'pik', 'pis', 'sex', 'hoer'}
 
 
 class Fout(Exception):
-    pass
+    def __init__(self, tekst, **extra):                # extra: terug (stap vanzelf weer in) of weg (terug naar het beginscherm)
+        super().__init__(tekst)
+        self.extra = extra
 
 
 # ---- Profielen, ranglijst en uitdagingen. Alles staat in scores.json naast dit bestand. ----
@@ -200,7 +203,7 @@ LEEG = {'naam': '', 'dier': 'eend', 'kleur': 0, 'woorden': 0, 'punten': 0, 'tijd
 
 def vul_aan(v):
     """Nieuw of ouder profiel met alle velden die het spel nu verwacht."""
-    p = {**LEEG, 'mijl': [], 'eigen': [], 'items': [], 'geheim': [], 'stijl': {}, 'kist': {'w': 0, 'l': 0, 'g': 0, 'n': 0}, 'keus': {'r': 0, 'i': None, 'n': 0, 'v': []}, 'baas': 0, 'seizoen': None, 'geclaimd': None, 'dicht': [], 'kisten': 0, **v}
+    p = {**LEEG, 'mijl': [], 'eigen': [], 'items': [], 'geheim': [], 'stijl': {}, 'kist': {'w': 0, 'l': 0, 'g': 0, 'n': 0}, 'keus': {'r': 0, 'i': None, 'n': 0, 'v': []}, 'baas': 0, 'seizoen': None, 'geclaimd': None, 'dicht': [], 'kisten': 0, 't': 0, **v}
     if p['geclaimd'] is None:
         p['geclaimd'] = [3 * i for i in range(1, p['beloond'] + 1)]
     return p
@@ -288,7 +291,11 @@ def toontijden(lijst, spel):
     """Seconden per onthuld woord op normaal tempo. Lange woorden en bonussen krijgen meer tijd, veel woorden samen wat minder."""
     w = [0 if not x[0] else 4.5 if spel == 'kans' else 2.8 if len(x) > 2 else 2.4 if len(x[0]) > 6 else 1.7 if len(x[0]) > 4 else 1.3 for x in lijst]
     f = max(.6, min(1.3, 60 / max(1, sum(w)))) if spel != 'kans' else min(1, 50 / max(1, sum(w)))
-    return [round(n * f, 2) or 4 for n in w]
+    uit, n = [round(n * f, 2) or 4 for n in w], sum(1 for x in lijst if x[0])
+    if spel != 'kans' and n > 45:                      # grote groep: de kleine woorden vliegen voorbij, de beste 40 krijgen tijd
+        r = toontijden(lijst[n - 40:], spel)
+        uit = [min(.2, 12 / (n - 40)) if len(x) < 3 else 2 for x in lijst[:n - 40]] + r
+    return uit
 
 
 def geef_kist(v, item, bron):
@@ -451,6 +458,46 @@ def maak_kaart(v):
     return handtekening(b) + b.decode()
 
 
+# Reservekopieen: elk toestel bewaart ook de profielen van medespelers, versleuteld zodat niemand de codes kan lezen.
+# Na een herstart brengt het eerste toestel zo de scores van de hele groep terug.
+GEWIST = set()
+
+
+def maak_pak(code):
+    b = json.dumps([code, None if code in GEWIST else PROFIELEN[code]], ensure_ascii=False, separators=(',', ':')).encode()
+    n = secrets.token_bytes(12)
+    b = n + bytes(x ^ y for x, y in zip(b, hashlib.shake_256(SLEUTEL + b'pak' + n).digest(len(b))))
+    return handtekening(b) + base64.b64encode(b).decode()
+
+
+def lees_pak(pak):
+    if not isinstance(pak, str) or not 60 < len(pak) < 14000 or not pak.isascii():
+        return
+    try:
+        b = base64.b64decode(pak[32:], validate=True)
+    except ValueError:
+        return
+    if not hmac.compare_digest(handtekening(b), pak[:32]):
+        return
+    code, v = json.loads(bytes(x ^ y for x, y in zip(b[12:], hashlib.shake_256(SLEUTEL + b'pak' + b[:12]).digest(len(b) - 12))))
+    if v is None:
+        GEWIST.add(code)
+        if not s_alle(code):
+            PROFIELEN.pop(code, None)
+    else:
+        neem_over(code, v)
+
+
+def neem_over(code, v):
+    oud = PROFIELEN.get(code)
+    if code not in GEWIST and (oud is None or (v.get('t', 0), (v.get('tel') or {}).get('rondes', 0)) > (oud['t'], teller(oud)['rondes'])):
+        if oud is None:
+            PROFIELEN[code] = vul_aan(v)
+        else:                                          # zelfde object houden: lopende spelers verwijzen ernaar
+            oud.clear()
+            oud.update(vul_aan(v))
+
+
 def lees_kaart(kaart):
     if not isinstance(kaart, str) or not 32 < len(kaart) < 12000 or not kaart.isascii():
         return
@@ -458,9 +505,7 @@ def lees_kaart(kaart):
     if not hmac.compare_digest(handtekening(b), kaart[:32]):
         return
     code, v = json.loads(base64.b64decode(b))
-    oud = PROFIELEN.get(code)
-    if oud is None or teller(oud)['rondes'] < (v.get('tel') or {}).get('rondes', 0):
-        PROFIELEN[code] = vul_aan(v)
+    neem_over(code, v)
 
 
 def niveau(v):
@@ -505,6 +550,7 @@ class Speler:
         self.woorden, self.ronde, self.nieuw = {}, 0, []
         self.prof, self.sinds, self.kijker = None, time.time(), False
         self.laatst, self.hint, self.voor = 0, '', 0
+        self.toestel, self.beheer = '', False          # beheer: dit grote scherm mag spelers van boord zetten
         self.laat, self.duel = False, None             # vond een woord op de valreep, en lopend duel met Rik
 
 
@@ -520,6 +566,8 @@ class Sessie:
         self.stem, self.sinds_stem = None, 0           # lopende stemming, en rondes sinds de vorige
         self.eigen_lijst, self.rik_niveau = [], 1
         self.m = {}                                    # gegevens van de spelvorm tijdens een ronde
+        self.naam, self.hersteld, self.host_terug = bootnaam(code), False, False
+        self.ban, self.op_slot, self.bekend, self.weg = [], False, set(), {}      # [nr, naam, profiel, toestel], en waarom iemand weg is
         self.historie, self.wie = [], {}               # score per ronde over de hele sessie, ook na een nieuw spel
 
     def actief(self, p):
@@ -527,6 +575,20 @@ class Sessie:
 
     def speelt(self, p):
         return not p.kijker and (p.id != self.host or self.inst['mee'])
+
+    def deur(self, prof, toestel):
+        """Wie van boord gezet is, blijft eraf. Op slot kunnen enkel bekende spelers terug."""
+        if any(prof == b[2] or toestel and toestel == b[3] for b in self.ban):
+            raise Fout('De host zette je van boord. Vraag of je weer aan boord mag.', weg=True)
+        if self.op_slot and prof not in self.bekend and toestel not in self.bekend:
+            raise Fout('Deze boot is op slot. Vraag de host om ze te openen.', weg=True)
+
+    def van_boord(self, wie):
+        p = self.spelers.pop(wie, None)
+        if p:
+            self.ban.append([secrets.token_hex(3), p.naam, p.prof, p.toestel])
+            self.weg[p.id] = 'De host zette je van boord.'
+            self.tik()
 
     def erbij(self, naam, dier, prof=None, kijker=False):
         oud = next((q for q in self.spelers.values() if q.prof == prof), None) if prof in PROFIELEN else None
@@ -538,7 +600,7 @@ class Sessie:
                 oud.dier = dier
             return oud
         if len(self.spelers) >= MAX_SPELERS:
-            raise Fout('Deze sessie zit vol.')
+            raise Fout('Deze boot zit vol.')
         p = Speler(self.vrije_naam(naam), dier if dier in DIEREN else random.choice(DIEREN), self.teller % 12)
         self.teller += 1
         self.spelers[p.id] = p
@@ -551,6 +613,7 @@ class Sessie:
             p.dier = dier
         if 'kleur' not in v['stijl']:                  # iedereen begint met een eigen tegelkleur
             bezet = {PROFIELEN[q.prof]['stijl'].get('kleur') for q in self.spelers.values() if q is not p}
+            v['t'] = time.time()
             v['stijl']['kleur'] = random.choice([k for k in range(KLEUREN) if k not in bezet] or list(range(KLEUREN)))
         self.in_team(p)
         return p
@@ -589,6 +652,9 @@ class Sessie:
             self.tik_spel(nu)
         if self.fase == 'spel' and nu >= self.eind:
             self.klaar()
+        if self.fase in ('spel', 'wijs') and self.inst['spel'] == 'spion' and self.m['spion'] not in self.spelers:
+            self.m['duur'] = self.m.get('duur') or min(nu, self.eind)      # zonder spion valt er niets te raden
+            self.rond_af()
         if self.fase == 'wijs' and (nu >= self.eind or all(p.id in self.m['stem'] for p in self.m['mee'] if self.actief(p))):
             self.rond_af()
         if self.stem and not self.stem['klaar'] and not self.onthult():
@@ -772,7 +838,7 @@ class Sessie:
                 tel[w] = tel.get(w, 0) + 1
         for p in actief:
             v = PROFIELEN[p.prof]
-            t, p.voor = teller(v), v['schelpen']
+            t, p.voor, v['t'] = teller(v), v['schelpen'], time.time()
             p.nieuw = werk_opdrachten_bij(v, echt[p.id])
             t['rondes'] += 1
             t['woorden'] += len(echt[p.id])
@@ -880,11 +946,13 @@ class Sessie:
             lang = max((len(w) for p in mee for w in p.woorden), default=0)
             top = [p for p in mee if any(len(w) == lang for w in p.woorden)]
             if top:
-                af.update(wie=[p.id for p in top], woorden=[next(w for w in p.woorden if len(w) == lang) for p in top])
+                top.sort(key=lambda p: p.laatst)       # even lang: wie eerst indiende, wint
+                win, rest = top[0], top[1:]
+                af.update(wie=[win.id], woorden=[next(w for w in win.woorden if len(w) == lang)], gelijk=[p.id for p in rest])
                 if len(mee) > 1:
-                    prest.update({p.id: {'kans': 1} for p in top})
-                uit.append(['Langste woord', [[p.id, 10] for p in top]])
-                return uit, f"{samen([p.naam for p in top])} {'hebben' if len(top) > 1 else 'heeft'} het langste woord: {lang} letters."
+                    prest[win.id] = {'kans': 1}
+                uit.append(['Langste woord', [[win.id, 10]]])
+                return uit, f"{win.naam} heeft het langste woord: {lang} letters{', en was sneller dan ' + samen([p.naam for p in rest]) if rest else ''}."
         elif spel == 'eigen':
             prest.update({p.id: {'eigen': sum(w in m['namen'] for w in p.woorden)} for p in mee})
             gev = {w for p in mee for w in p.woorden} & m['namen']
@@ -915,6 +983,9 @@ class Sessie:
                       wie=[i for i in naam if i != sp] if betrapt else [sp])
             vals = ', '.join(m['vals'])
             return uit, f"{naam[sp]} was de spion en {'is betrapt' if betrapt else 'ontsnapt'}! Valse woorden: {vals}."
+        elif spel == 'spion':
+            af.update(spionweg=True, vals=list(m['vals']))
+            return uit, 'De spion is van boord. Deze ronde tellen gewoon de punten.'
         return uit, ''
 
     def rond_af(self):
@@ -1030,7 +1101,8 @@ class Sessie:
     def beeld(self, p, heb=None, hebp=None):
         nu, begonnen = time.time(), self.fase == 'spel' and time.time() >= self.start
         live, v = self.fase == 'spel', PROFIELEN[p.prof]
-        return {'code': self.code, 'fase': self.fase, 'ronde': self.ronde, 'inst': self.inst, 'teams': self.teams(), 'spel': self.beeld_spel(p, nu), 'stem': self.beeld_stem(p), 'gkist': self.gkist, 'naarstem': STEM_NA - self.sinds_stem, 'eigen': self.eigen_lijst if p.id == self.host else None, 'host': self.host, 'ik': p.id,
+        baas = p.id == self.host or p.beheer
+        return {'boot': self.naam, 'slot': self.op_slot, 'ban': [b[:2] for b in self.ban] if baas else [], 'code': self.code, 'fase': self.fase, 'ronde': self.ronde, 'inst': self.inst, 'teams': self.teams(), 'spel': self.beeld_spel(p, nu), 'stem': self.beeld_stem(p), 'gkist': self.gkist, 'naarstem': STEM_NA - self.sinds_stem, 'eigen': self.eigen_lijst if p.id == self.host else None, 'host': self.host, 'ik': p.id,
                 'aftel': max(0, self.start - nu) if live else 0, 'over': max(0, self.eind - max(nu, self.start)) if live else 0,
                 'bord': self.bord if begonnen else None, 'goud': self.goud if begonnen else -1, 'oplos': len(self.oplos),
                 'mijn': list(p.woorden.items()) if live else [], 'uitslag': {'nr': heb} if self.uitslag and self.uitslag['nr'] == heb else self.uitslag,
@@ -1038,20 +1110,45 @@ class Sessie:
                 'tvthema': PROFIELEN[self.spelers[self.host].prof]['thema'] if self.host in self.spelers else 'vijver',
                 'voor': p.voor, 'prof': profielbeeld(v, hebp),
                 'spelers': [{'id': q.id, 'naam': q.naam, 'dier': q.dier, 'kleur': q.kleur, 'niv': niveau(PROFIELEN[q.prof]), 'look': look(PROFIELEN[q.prof]), 'team': q.team, 'totaal': q.totaal + (q.ronde if live else 0),
-                             'ronde': 0 if self.fase == 'wijs' else q.ronde, 'n': len(q.woorden), 'alles': len(q.alles), 'aan': self.actief(q), 'kijkt': q.kijker, 'speelt': self.speelt(q)} for q in self.spelers.values()]}
+                             'ronde': 0 if self.fase == 'wijs' else q.ronde, 'n': len(q.woorden), 'alles': len(q.alles), 'aan': self.actief(q), 'kijkt': q.kijker, 'speelt': self.speelt(q), 'beheer': q.beheer} for q in self.spelers.values()]}
 
 
 HOOFD, EXTERN = None, False      # de gedeelde sessie, en of er al een ander toestel binnenkwam
 SESSIES, SLOT, IPS, POORT = {}, threading.RLock(), [], 8000
 
 
-def nieuwe_sessie():
+BIJV = 'Vrolijke Dappere Gouden Snelle Slimme Zotte Stoere Gezellige Wilde Blije Luie Zilveren Vliegende Natte Sluwe Roze'.split()
+SCHIP = 'Eend Kikker Snoek Reiger Otter Zwaan Karper Schildpad Libel Bever Waterlelie IJsvogel Slak Krab Dolfijn Walvis'.split()
+
+
+def bootnaam(code):
+    n = zlib.crc32(code.encode())                      # dezelfde code geeft altijd dezelfde naam, ook na een herstart
+    return f'De {BIJV[n % 16]} {SCHIP[n // 16 % 16]}'
+
+
+def zoek_boot(code, maak=False):
+    code = str(code or '').upper()
+    s = SESSIES.get(code)
+    if s and not s.spelers and s.ronde + len(s.historie):
+        s = None                                       # iedereen is weg: de volgende groep begint met een lege stand
+    if s is None and maak and re.fullmatch('[BCDFGHKLMNPRSTVWZ]{4}', code):
+        ruim_op()
+        s = SESSIES[code] = Sessie(code)
+        s.hersteld = True
+    return s
+
+
+def ruim_op():
     nu = time.time()
     for c, s in list(SESSIES.items()):
         if nu - max([p.gezien for p in s.spelers.values()] or [s.gemaakt]) > 3600:
             del SESSIES[c]
     if len(SESSIES) >= 200:
-        raise Fout('Er lopen te veel sessies.')
+        raise Fout('Er varen nu te veel boten. Probeer het straks opnieuw.')
+
+
+def nieuwe_sessie():
+    ruim_op()
     while True:
         code = ''.join(random.choices('BCDFGHKLMNPRSTVWZ', k=4))
         if code not in SESSIES:
@@ -1083,6 +1180,20 @@ def verwerk(actie, d):
         s = nieuwe_sessie()
         p = s.erbij(d.get('naam') or 'Host', d.get('dier'), str(d.get('profiel')))
         return {'id': p.id, 'token': p.token, 'profiel': p.prof, 'beeld': s.beeld(p)}
+    if actie == 'boot':                                # een nieuwe, lege boot met een eigen code
+        s = nieuwe_sessie()
+        return {'code': s.code, 'boot': s.naam}
+    if actie == 'archief':                             # reservekopieen van medespelers
+        for x in d['pakken'][:20] if isinstance(d.get('pakken'), list) else []:
+            lees_pak(x)
+        return {}
+    if actie == 'wacht' and 'code' in d:
+        s = zoek_boot(d['code'])
+        if s:
+            s.tik()
+        h = s.spelers.get(s.host) if s else None
+        code = str(d['code']).upper()[:4]
+        return {'code': code, 'er': s is not None, 'boot': bootnaam(code), 'n': len(s.spelers) if s else 0, 'host': h.naam if h else '', 'slot': bool(s and s.op_slot), 'ips': IPS, 'poort': POORT, 'extern': EXTERN}
     if actie == 'wacht':
         s = hoofdsessie()
         h = s.spelers.get(s.host)
@@ -1091,11 +1202,15 @@ def verwerk(actie, d):
         code = re.sub('[^A-Z0-9]', '', str(d.get('profiel')).upper())
         for s in SESSIES.values():
             for p in [p for p in s.spelers.values() if p.prof == code]:
+                s.weg[p.id] = 'Dit account is verwijderd.'
                 del s.spelers[p.id]
             s.tik()
+        pak = None
         if PROFIELEN.pop(code, None):
+            GEWIST.add(code)
+            pak = maak_pak(code)                       # zegt andere toestellen dat dit account weg is
             bewaar_scores()
-        return {'gewist': True}
+        return {'gewist': True, 'pak': pak}
     if actie == 'account':                             # gegevens bij een profielcode, om een account op een ander toestel te kiezen
         lees_kaart(d.get('kaart'))
         code = re.sub('[^A-Z0-9]', '', str(d.get('profiel')).upper())
@@ -1104,17 +1219,34 @@ def verwerk(actie, d):
             raise Fout('Deze code is niet gevonden. Kijk ze na, of speel eerst nog eens op je andere toestel.')
         naam, dier, kleur = next(((p.naam, p.dier, p.kleur) for p in s_alle(code)), (v['naam'], v['dier'], v['kleur']))
         return {'account': {'code': code, 'naam': naam or 'Speler', 'dier': dier, 'kleur': kleur, 'niv': niveau(v), 'look': look(v), 'stap': v['schelpen'], 'eigen': v['eigen']}}
-    s = SESSIES.get(str(d.get('code', '')).upper())
+    s = zoek_boot(d.get('code'), actie == 'join' and not d.get('streng'))
     if not s:
-        raise Fout('Deze sessie bestaat niet (meer).')
+        raise Fout('Er is geen boot met deze code.' if actie == 'join' else 'De boot is opnieuw gestart.', terug=actie != 'join')
     s.tik()
     if actie == 'join':
+        toestel, prof = str(d.get('toestel') or '')[:40], str(d.get('profiel'))
+        s.deur(prof, toestel)
+        leeg = not s.spelers and not s.historie
         p = s.erbij('Groot scherm' if d.get('kijker') is True else d.get('naam'), d.get('dier'), str(d.get('profiel')), d.get('kijker') is True)
+        p.toestel = toestel
+        s.bekend |= {x for x in (p.prof, toestel) if x}
+        vroeg = d.get('was') if s.hersteld and time.time() - s.gemaakt < 900 else None      # na een herstart krijgt iedereen zijn rol terug
+        p.beheer = p.beheer or p.kijker and (leeg or vroeg == 'beheer')
+        if vroeg == 'host' and not p.kijker and not s.host_terug:
+            s.host_terug, s.host = True, p.id
+            for k, v in d['inst'].items() if s.fase == 'lobby' and isinstance(d.get('inst'), dict) else []:
+                if k in OPTIES and any(v == o and type(v) is type(o) for o in OPTIES[k]):
+                    s.inst[k] = v
         return {'id': p.id, 'token': p.token, 'profiel': p.prof, 'beeld': s.beeld(p)}
     p = s.spelers.get(str(d.get('id')))
-    if not p or not secrets.compare_digest(p.token, str(d.get('token'))):
-        raise Fout('Je zit niet meer in deze sessie.')
+    if not p:
+        waarom = s.weg.get(str(d.get('id')))
+        raise Fout(waarom, weg=True) if waarom else Fout('De boot is opnieuw gestart.', terug=True)
+    if not secrets.compare_digest(p.token, str(d.get('token'))):
+        raise Fout('Je speelt nu verder op een ander toestel.', weg=True)
     p.gezien, extra = time.time(), {}
+    if actie in ('thema', 'stijl', 'open', 'keus', 'duelklaar', 'karakter'):
+        PROFIELEN[p.prof]['t'] = time.time()
     if actie == 'woord':
         extra['antwoord'] = s.woord(p, d.get('pad'))
     elif actie == 'hint':
@@ -1205,10 +1337,22 @@ def verwerk(actie, d):
             s.onthul = 0
         elif s.onthult() and d.get('tempo') in OPTIES['tempo']:
             s.zet_tempo(d['tempo'])
-    elif actie == 'verwijder' and (p.kijker or p.id == s.host):      # ook tijdens een ronde, en ook vanop het grote scherm
-        if d.get('wie') != p.id and s.spelers.pop(str(d.get('wie')), None):
-            s.tik()
+    elif actie in ('verwijder', 'toelaten', 'slot') and (p.beheer or p.id == s.host):      # ook tijdens een ronde, en vanop een groot scherm met beheer
+        wie = str(d.get('wie'))
+        if actie == 'slot':
+            s.op_slot = d.get('aan') is True
+        elif actie == 'toelaten':
+            s.ban = [b for b in s.ban if b[0] != wie]
+        elif wie == s.host and wie in s.spelers and s.actief(s.spelers[wie]):
+            raise Fout('De host kan je niet van boord zetten.')
+        elif wie != p.id:
+            s.van_boord(wie)
+    elif actie == 'archief2':                          # verse reservekopieen van iedereen aan boord, na een ronde
+        rij = [q for q in s.spelers.values() if not q.kijker and PROFIELEN[q.prof]['schelpen']]
+        rij = rij[:60] if p.kijker or p.id == s.host else random.sample(rij, min(8, len(rij)))      # de host en het grote scherm bewaren iedereen
+        return {'pakken': [[PROFIELEN[q.prof]['id'], maak_pak(q.prof)] for q in rij] + [['w' + hashlib.sha256(c.encode()).hexdigest()[:8], maak_pak(c)] for c in sorted(GEWIST)[:10]]}
     elif actie == 'weg':
+        s.weg[p.id] = 'Je ging van boord.'
         del s.spelers[p.id]
         s.tik()
         return {}
@@ -1241,17 +1385,26 @@ def verwerk(actie, d):
             if not q or not s.actief(q) or q.kijker:
                 raise Fout('Deze speler is niet verbonden.')
             s.host, s.inst['mee'] = q.id, True
+        elif actie == 'beheer':
+            q = s.spelers.get(str(d.get('wie')))
+            if q and q.kijker:
+                q.beheer = not q.beheer
     return {**extra, 'beeld': s.beeld(p, d.get('heb'), d.get('hebp'))}
 
 
 class Handler(BaseHTTPRequestHandler):
-    protocol_version, wbufsize, timeout = 'HTTP/1.1', -1, 60
+    protocol_version, wbufsize, timeout, disable_nagle_algorithm = 'HTTP/1.1', -1, 60, True
 
     def log_message(self, *a):
         pass
 
     def stuur(self, code, body, soort='application/json; charset=utf-8'):
+        gz = len(body) > 600 and 'gzip' in self.headers.get('Accept-Encoding', '')      # scheelt veel dataverbruik op 4G
+        if gz:
+            body = gzip.compress(body, 1 if soort.startswith('application/json') else 6, mtime=0)
         self.send_response(code)
+        if gz:
+            self.send_header('Content-Encoding', 'gzip')
         self.send_header('Content-Type', soort)
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
@@ -1285,7 +1438,7 @@ class Handler(BaseHTTPRequestHandler):
             with SLOT:
                 uit, code = verwerk(self.path[5:], d), 200
         except Fout as e:
-            uit, code = {'fout': str(e)}, 409
+            uit, code = {'fout': str(e), **e.extra}, 409
         except (ValueError, TypeError):
             uit, code = {'fout': 'Ongeldige vraag'}, 400
         self.stuur(code, json.dumps(uit, ensure_ascii=False, separators=(',', ':')).encode())

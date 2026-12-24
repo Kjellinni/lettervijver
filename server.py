@@ -1024,7 +1024,7 @@ class Sessie:
             if x[0] not in self.oplos or x[0] in self.m.get('namen', ()):
                 x.append('Vals woord' if spel == 'spion' else 'Verstopt woord')
         self.uitslag = {'nr': secrets.token_hex(4), 'aantal': len(self.oplos), 'samen': len(self.oplos & set(tel)), 'gemist': lang[:24],
-                        'langst': sorted(self.oplos, key=lambda w: (-len(w), w))[:6], 'bord': self.bord, 'vooraf': vooraf, 'lijst': lijst, 'spel': spel, 'kop': kop, 'afloop': self.m.get('afloop', {}), 'nwoord': len(lijst)}
+                        'langst': sorted(self.oplos, key=lambda w: (-len(w), w))[:12], 'bord': self.bord, 'vooraf': vooraf, 'lijst': lijst, 'spel': spel, 'kop': kop, 'afloop': self.m.get('afloop', {}), 'nwoord': len(lijst)}
         lijst += [['', wie, tekst] for tekst, wie in bonus]
         self.uitslag['gew'] = toontijden(lijst, spel)
         self.onthul, self.per = time.time() + 1.5, TEMPO[self.inst['tempo']]

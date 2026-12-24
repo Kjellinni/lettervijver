@@ -1830,6 +1830,11 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads, request_queue_size, allow_reuse_address = True, 128, os.name != 'nt'
 
+    def handle_error(self, request, client_address):
+        # wie de verbinding zelf verbreekt (ook de controle van Render) is geen fout van het spel
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
 
 def open_opslag():
     """Koppelt de database als er een ingesteld is. Lukt dat niet, dan speelt het spel gewoon verder zonder."""

@@ -22,6 +22,11 @@ create table if not exists resultaten (
   ronde uuid not null references rondes on delete cascade, speler text not null references spelers on delete cascade,
   punten int not null, woorden int not null, langste text not null, gewonnen boolean not null, primary key (ronde, speler));
 create index if not exists resultaten_speler on resultaten (speler);
+alter table resultaten add column if not exists lijst text[] not null default '{}';
+create table if not exists comebacks (
+  ronde uuid primary key references rondes on delete cascade, speler text not null references spelers on delete cascade, achterstand int not null);
+create table if not exists boten (code text primary key, naam text not null, vlag jsonb not null, t double precision not null);
+create index if not exists rondes_boot on rondes (boot);
 create table if not exists gewist (merk text primary key, op timestamptz not null default now());
 create or replace view vijverpad as select id, naam, (profiel->>'schelpen')::int as stappen, profiel->'seizoen' as seizoen,
   profiel->'dag' as dagopdracht, profiel->'week' as weekopdracht, profiel->'mijl' as mijlpalen from spelers;
@@ -47,8 +52,9 @@ def soort_fout(e):
 
 
 class Opslag:
-    def __init__(self, url, sleutel, slot, profielen, neem_over, vergeet):
+    def __init__(self, url, sleutel, slot, profielen, neem_over, vergeet, boten):
         self.url, self.sleutel, self.slot, self.profielen, self.neem_over, self.vergeet = url, sleutel, slot, profielen, neem_over, vergeet
+        self.boten, self.botenvuil = boten, set()
         self.vuil, self.weg, self.rondes = set(), set(), collections.deque(maxlen=5000)
         self.gewist = set()                            # vingerafdrukken van verwijderde accounts
         self.geladen, self.fout, self.laatst = False, None, None
@@ -66,11 +72,17 @@ class Opslag:
         self.gewist.add(self.merk(code))
         self.sein.set()
 
+    def boot(self, code):
+        self.botenvuil.add(code)
+        self.sein.set()
+
     def is_gewist(self, code):
         return bool(self.gewist) and self.merk(code) in self.gewist
 
     def ronde(self, gegevens, resultaten):
-        """gegevens: boot, bootnaam, nummer, spelvorm, zijde, rooster, minimum, duur. resultaten: [code, punten, woorden, langste, gewonnen]."""
+        """gegevens: boot, bootnaam, nummer, spelvorm, zijde, rooster, minimum, duur, comeback. resultaten: [code, punten, woorden, langste, gewonnen, lijst]."""
+        if gegevens.get('comeback'):
+            gegevens['comeback'] = [self.merk(gegevens['comeback'][0]), gegevens['comeback'][1]]
         self.rondes.append((uuid.uuid4(), time.time(), gegevens, [(self.merk(c), *r) for c, *r in resultaten]))
         self.bewaar([c for c, *_ in resultaten])
 
@@ -145,20 +157,23 @@ class Opslag:
                 weg, vuil = set(self.weg), {k for k in self.vuil if k in self.profielen and k not in self.weg}
                 rijen = [(k, json.dumps(self.profielen[k], ensure_ascii=False)) for k in vuil]
                 rondes = list(self.rondes)
+                boten = {k: dict(self.boten[k]) for k in self.botenvuil}
                 self.vuil.clear()
+                self.botenvuil.clear()
             try:
-                self._schrijf(c, rijen, weg, rondes)
+                self._schrijf(c, rijen, weg, rondes, boten)
                 c.commit()
             except Exception:
                 with self.slot:
                     self.vuil |= vuil - self.weg
+                    self.botenvuil |= set(boten)
                 raise
             with self.slot:
                 self.weg -= weg
                 klaar = {r[0] for r in rondes}
                 while self.rondes and self.rondes[0][0] in klaar:
                     self.rondes.popleft()
-            if rijen or weg or rondes:
+            if rijen or weg or rondes or boten:
                 self.laatst = time.time()
 
     def _laad(self, c):
@@ -167,9 +182,14 @@ class Opslag:
             c.execute(TABELLEN)
         gewist = {m for m, in c.execute('select merk from gewist')}
         rijen = c.execute('select merk, code, profiel from spelers').fetchall()
+        boten = c.execute('select code, naam, vlag, t from boten').fetchall()
         vreemd = 0
         with self.slot:
             self.gewist |= gewist
+            for code, naam, vlag, t in boten:
+                if t >= self.boten.get(code, {}).get('t', 0):
+                    self.boten[code] = {'naam': naam, 'vlag': vlag, 't': t}
+            self.botenvuil |= set(self.boten) - {b[0] for b in boten}
             for code in [k for k in self.profielen if self.merk(k) in self.gewist]:
                 self.vergeet(code)
             gelijk = set()
@@ -186,7 +206,10 @@ class Opslag:
             self.vuil = (self.vuil | {k for k, v in self.profielen.items() if v['schelpen'] or v['rondes'] or v['dag']}) - gelijk
         print(f'Database verbonden: {len(rijen)} accounts geladen.' + (f' {vreemd} accounts horen bij een andere sleutel.' if vreemd else ''), flush=True)
 
-    def _schrijf(self, c, rijen, weg, rondes):
+    def _schrijf(self, c, rijen, weg, rondes, boten):
+        for code, b in boten.items():
+            self._los(c, 'insert into boten values (%s, %s, %s, %s) on conflict (code) do update set naam = excluded.naam, vlag = excluded.vlag, t = excluded.t where boten.t <= excluded.t',
+                      (code, b['naam'], Jsonb(b['vlag']), b['t']))
         for code, j in rijen:
             v = json.loads(j)
             self._los(c, BEWAAR_SPELER, (self.merk(code), self.versleutel(code), v['id'], v['naam'], v['dier'], Jsonb(v['stijl']), Jsonb(v), v['t']))
@@ -197,7 +220,9 @@ class Opslag:
             if self._los(c, 'insert into rondes values (%s, to_timestamp(%s), %s, %s, %s, %s, %s, %s, %s, %s) on conflict do nothing',
                          (nr, t, *(g[k] for k in ('boot', 'bootnaam', 'nummer', 'spelvorm', 'zijde', 'rooster', 'minimum', 'duur')))):
                 for r in res:                          # een account dat intussen gewist is, krijgt geen resultaat meer
-                    self._los(c, 'insert into resultaten select %s, merk, %s, %s, %s, %s from spelers where merk = %s on conflict do nothing', (nr, *r[1:], r[0]))
+                    self._los(c, 'insert into resultaten (ronde, speler, punten, woorden, langste, gewonnen, lijst) select %s, merk, %s, %s, %s, %s, %s from spelers where merk = %s on conflict do nothing', (nr, *r[1:], r[0]))
+                if g.get('comeback'):
+                    self._los(c, 'insert into comebacks select %s, merk, %s from spelers where merk = %s on conflict do nothing', (nr, g['comeback'][1], g['comeback'][0]))
 
     @staticmethod
     def _los(c, sql, waarden):
@@ -210,6 +235,69 @@ class Opslag:
             print('Rij niet bewaard:', soort_fout(e), flush=True)
             return False
 
+    # ---- Lezen voor de speler: geschiedenis, records en jaaroverzicht. Aangeroepen buiten het slot. ----
+    def lees(self):
+        c = self.verbind()
+        c.read_only = True
+        return c
+
+    def _rijen(self, c, merk, jaar=None):
+        """Alle rondes van een speler. Een avond loopt door tot 5 uur 's nachts."""
+        return c.execute(f"""select (r.datum at time zone 'Europe/Brussels' - interval '5 hours')::date, r.spelvorm, r.duur, x.punten, x.woorden, x.langste, x.gewonnen, x.lijst
+            from resultaten x join rondes r on r.id = x.ronde where x.speler = %s
+            {"and extract(year from r.datum at time zone 'Europe/Brussels') = %s" if jaar else ''} order by r.datum""", (merk, jaar) if jaar else (merk,)).fetchall()
+
+    def _rivalen(self, c, merk, jaar=None):
+        """Per tegenstander: naam, dier, rondes samen, gewonnen, verloren. Enkel vormen waar ieder voor zich speelt."""
+        return [list(x) for x in c.execute(f"""select s.naam, s.dier, count(*), count(*) filter (where x.punten > o.punten), count(*) filter (where x.punten < o.punten)
+            from resultaten x join resultaten o on o.ronde = x.ronde and o.speler <> x.speler join rondes r on r.id = x.ronde join spelers s on s.merk = o.speler
+            where x.speler = %s and r.spelvorm not in ('rik', 'gebied', 'estafette', 'veiling', 'vlotten')
+            {"and extract(year from r.datum at time zone 'Europe/Brussels') = %s" if jaar else ''}
+            group by s.merk, s.naam, s.dier""", (merk, jaar) if jaar else (merk,))]
+
+    @staticmethod
+    def _avonden(rijen):
+        uit = {}
+        for dag, vorm, duur, pt, n, _, won, _ in rijen:
+            a = uit.setdefault(dag.isoformat(), {'dag': dag.isoformat(), 'w': 0, 'pt': 0, 'r': 0, 'won': 0, 's': 0, 'sw': 0})
+            a['w'], a['pt'], a['r'], a['won'] = a['w'] + n, a['pt'] + pt, a['r'] + 1, a['won'] + won
+            if vorm not in ('kans', 'estafette', 'reiger', 'veiling') and duur >= 20:      # hier speelt iedereen de hele tijd
+                a['s'], a['sw'] = a['s'] + duur, a['sw'] + n
+        return list(uit.values())
+
+    def geschiedenis(self, code):
+        with self.lees() as c:
+            rijen, riv = self._rijen(c, self.merk(code)), self._rivalen(c, self.merk(code))
+        av = self._avonden(rijen)
+        punt = [[a['dag'], round(a['sw'] * 60 / a['s'], 1)] for a in av if a['s']]
+        per = 'avond'
+        if len(punt) < 3:                              # nog maar pas begonnen: toon ronde per ronde
+            per, punt = 'ronde', [[d.isoformat(), round(n * 60 / s, 1)] for d, v, s, _, n, _, _, _ in rijen if v not in ('kans', 'estafette', 'reiger', 'veiling') and s >= 20]
+        return {'per': per, 'lijn': punt[-12:], 'rondes': len(rijen), 'best': max(av, key=lambda a: a['pt'], default=None), 'avonden': len(av),
+                'rivalen': sorted((x for x in riv if x[3]), key=lambda x: (-x[3], x[2], x[0]))[:3]}
+
+    def jaar(self, code, jaar):
+        with self.lees() as c:
+            rijen, riv = self._rijen(c, self.merk(code), jaar), self._rivalen(c, self.merk(code), jaar)
+        tel, vorm = collections.Counter(w for x in rijen for w in x[7]), collections.Counter(x[1] for x in rijen)
+        fav = max(tel.items(), key=lambda x: (x[1], len(x[0]), x[0]), default=None)
+        av = self._avonden(rijen)
+        return {'jaar': jaar, 'sinds': rijen[0][0].isoformat() if rijen else None, 'woorden': sum(x[4] for x in rijen), 'rondes': len(rijen), 'avonden': len(av), 'winst': sum(x[6] for x in rijen),
+                'favoriet': fav, 'langste': max((x[5] for x in rijen), key=len, default=''), 'vorm': vorm.most_common(1)[0] if vorm else None,
+                'rivaal': max(riv, key=lambda x: (x[2], -abs(x[3] - x[4]), x[0]), default=None), 'best': max(av, key=lambda a: a['pt'], default=None)}
+
+    def records(self, boot, codes):
+        """Van een vaste boot, of anders van wie nu aan boord is."""
+        waar, wat = ('r.boot = %s', boot) if boot else ('x.speler = any(%s)', [self.merk(c) for c in codes])
+        def een(kolom, tabel, volgorde, extra='true'):
+            x = c.execute(f"""select s.naam, s.dier, {kolom}, to_char(r.datum at time zone 'Europe/Brussels' - interval '5 hours', 'YYYY-MM-DD'), r.duur, r.spelvorm
+                from {tabel} x join rondes r on r.id = x.ronde join spelers s on s.merk = x.speler where {waar} and {extra} order by {volgorde}, r.datum, s.naam limit 1""", (wat,)).fetchone()
+            return x and list(x)
+        with self.lees() as c:
+            return {'langste': een('x.langste', 'resultaten', 'length(x.langste) desc', "x.langste <> ''"), 'meeste': een('x.woorden', 'resultaten', 'x.woorden desc', 'x.woorden > 0'),
+                    'punten': een('x.punten', 'resultaten', 'x.punten desc', 'x.punten > 0'), 'comeback': een('x.achterstand', 'comebacks', 'x.achterstand desc'),
+                    'rondes': c.execute(f'select count(distinct x.ronde) from resultaten x join rondes r on r.id = x.ronde where {waar}', (wat,)).fetchone()[0]}
+
     # ---- Reservekopie voor op de pc ----
     def kopie(self, ranglijst):
         """Zip met tabellen voor Excel, en alles samen in een bestand waarmee de database opnieuw gevuld kan worden."""
@@ -217,7 +305,9 @@ class Opslag:
             c.execute('set transaction isolation level repeatable read read only')
             spelers = c.execute('select merk, code, id, naam, dier, profiel, t from spelers order by naam').fetchall()
             rondes = c.execute("select id::text, to_char(datum at time zone 'Europe/Brussels', 'YYYY-MM-DD HH24:MI'), bootnaam, nummer, spelvorm, zijde, rooster, minimum, duur, boot, extract(epoch from datum)::float8 from rondes order by datum").fetchall()
-            res = c.execute('select ronde::text, speler, punten, woorden, langste, gewonnen from resultaten').fetchall()
+            res = c.execute('select ronde::text, speler, punten, woorden, langste, gewonnen, lijst from resultaten').fetchall()
+            boten = c.execute('select code, naam, vlag, t from boten').fetchall()
+            come = c.execute('select ronde::text, speler, achterstand from comebacks').fetchall()
             gewist = [m for m, in c.execute('select merk from gewist')]
         naam, ronde = {s[0]: s[3] for s in spelers}, {r[0]: r for r in rondes}
         res.sort(key=lambda r: (ronde[r[0]][10], r[0], -r[2]))
@@ -229,7 +319,7 @@ class Opslag:
                        [[s[3], s[4], s[5].get('schelpen', 0), len(s[5].get('items', [])), len(s[5].get('dicht', []))] for s in spelers]))
             z.writestr('resultaten.csv', blad(['Datum', 'Boot', 'Ronde', 'Spelvorm', 'Naam', 'Punten', 'Woorden', 'Langste woord', 'Gewonnen'],
                        [[*ronde[r[0]][1:5], naam[r[1]], *r[2:5], 'ja' if r[5] else 'nee'] for r in res]))
-            z.writestr('alles.json', json.dumps({'versie': 1, 'spelers': spelers, 'rondes': rondes, 'resultaten': res, 'gewist': gewist}, ensure_ascii=False))
+            z.writestr('alles.json', json.dumps({'versie': 1, 'spelers': spelers, 'rondes': rondes, 'resultaten': res, 'boten': boten, 'comebacks': come, 'gewist': gewist}, ensure_ascii=False))
         return uit.getvalue()
 
 

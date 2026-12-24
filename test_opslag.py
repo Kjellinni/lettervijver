@@ -125,6 +125,14 @@ def main():
     ok('ronde bewaard, profielcodes onleesbaar')
     lijst = api('scores', **ik[0])['lijst']
     assert len(lijst) == 2
+    assert api('doop', **ik[0], boot='De Zatte Karper', vlag=[1, 6, 3, 2])['beeld']['boot'] == 'De Zatte Karper'
+    assert 'fout' in api('doop', **ik[1], boot='Overname', vlag=[1, 6, 3, 2])          # enkel de host
+    assert 'fout' in api('doop', **ik[0], boot='De Zatte Karper', vlag=[1, 6, 99, 2])
+    wacht('select count(*) from boten', 1)
+    g, rec = api('geschiedenis', **ik[0]), api('records', **ik[1])
+    assert g['rondes'] == 1 and g['rivalen'][0][0] == 'Bram' and g['rivalen'][0][3] == 1, g
+    assert rec['vast'] and rec['rondes'] == 1 and rec['meeste'][0] == '=Anna' and rec['meeste'][2] == 4 and rec['comeback'] is None, rec
+    ok('eigen boot, geschiedenis en clubrecords')
 
     api('stijl', **ik[0], wat='kleur', waarde=7)
     stop(p)                                            # meteen afsluiten: wat klaarstond moet nog weg
@@ -136,6 +144,12 @@ def main():
     ok('na een herstart is het account terug, zonder hulp van een toestel')
     assert api('scores', **(lambda j: {'code': c1, 'id': j['id'], 'token': j['token']})(api('join', code=(c1 := api('boot')['code']), naam='x')))['lijst'] == lijst
     ok('ranglijst is na een herstart dezelfde')
+    j = api('join', code=ik[0]['code'], naam='=Anna', profiel=codes[0])
+    zelf = {'code': ik[0]['code'], 'id': j['id'], 'token': j['token']}
+    assert j['beeld']['boot'] == 'De Zatte Karper' and j['beeld']['vlag'] == [1, 6, 3, 2], j['beeld']['boot']
+    assert api('geschiedenis', **zelf) == g and api('records', **zelf) == rec
+    assert api('jaar', **zelf)['rondes'] == 1 if j['beeld']['jaar'] else 'fout' in api('jaar', **zelf)
+    ok('na een herstart: zelfde boot met vlag, geschiedenis en records')
 
     s, b = beheer(WW)
     assert s == 200, b

@@ -211,7 +211,7 @@ WERELDEN = {'vijver': ('Lelievijver', 'rondes', 0, 'Vanaf het begin beschikbaar'
             'schat': ('Schatkamer', 'opdr', 5, 'Haal 5 dag- of weekuitdagingen')}
 LEEG = {'naam': '', 'dier': 'eend', 'kleur': 0, 'woorden': 0, 'punten': 0, 'tijd': 0, 'rondes': 0, 'winst': 0, 'reeks': 0,
         'topreeks': 0, 'verslagen': 0, 'tegen': 0, 'langste': '', 'schelpen': 0, 'dag': None, 'week': None, 'tel': None, 'thema': 'vijver',
-        'open': None, 'mijl': [], 'beloond': 0, 'keuzes': 0, 'eigen': [], 'diep': 0, 'basis': 0}
+        'open': None, 'mijl': [], 'beloond': 0, 'keuzes': 0, 'eigen': [], 'diep': 0, 'basis': 0, 'her': 0}
 
 
 def vul_aan(v):
@@ -244,7 +244,7 @@ def bewaar_scores(*codes):
         OPSLAG.bewaar(codes)
     try:
         with open(SCOREBESTAND + '.tmp', 'w', encoding='utf-8') as f:
-            json.dump({c: v for c, v in PROFIELEN.items() if v['schelpen'] or v['rondes'] or v['dag']}, f, ensure_ascii=False)
+            json.dump({c: v for c, v in PROFIELEN.items() if v['schelpen'] or v['rondes'] or v['dag'] or v['her']}, f, ensure_ascii=False)
         os.replace(SCOREBESTAND + '.tmp', SCOREBESTAND)
     except OSError as e:
         print('Scores bewaren lukte niet:', e, flush=True)
@@ -530,9 +530,25 @@ def vergeet(code):                                     # stond in de database al
         GEWIST.add(code)
 
 
+BLIJFT = ('id', 'naam', 'kleur', 'woorden', 'punten', 'tijd', 'rondes', 'winst', 'reeks', 'topreeks', 'verslagen', 'tegen', 'langste')
+
+
+def begin_opnieuw(v):
+    """Alles wat je verzamelt begint weer van nul. Je naam, scores en geschiedenis blijven."""
+    nieuw = vul_aan({**{k: v[k] for k in BLIJFT}, 'dier': v['dier'] if v['dier'] in DIEREN else 'eend', 'her': v['her'] + 1, 't': time.time(),
+                     'tel': dict.fromkeys(('rondes', 'woorden', 'langste', 'winst', 'uniek', 'opdr'), 0)})
+    v.clear()                                          # zelfde object houden: lopende spelers verwijzen ernaar
+    v.update(nieuw)
+
+
+def versheid(v):
+    """Welke van twee kopieen de laatste is. Een kopie van voor een nieuw begin verliest altijd."""
+    return v.get('her', 0), v.get('t', 0), (v.get('tel') or {}).get('rondes', 0)
+
+
 def neem_over(code, v):
     oud = PROFIELEN.get(code)
-    if code not in GEWIST and not (OPSLAG and OPSLAG.is_gewist(code)) and (oud is None or (v.get('t', 0), (v.get('tel') or {}).get('rondes', 0)) > (oud['t'], teller(oud)['rondes'])):
+    if code not in GEWIST and not (OPSLAG and OPSLAG.is_gewist(code)) and (oud is None or versheid(v) > versheid(oud)):
         if oud is None:
             PROFIELEN[code] = vul_aan(v)
         else:                                          # zelfde object houden: lopende spelers verwijzen ernaar
@@ -1619,6 +1635,15 @@ def verwerk(actie, d):
         dieptes.duik(v)
         p.voor, p.nieuw = v['schelpen'], []
         bewaar_scores(p.prof)
+    elif actie == 'opnieuw':                           # alles wat je verzamelde wissen, pas na een dubbele bevestiging
+        if d.get('zeker') != 'opnieuw':
+            raise Fout('Typ eerst het woord opnieuw.')
+        if any(b.fase in ('spel', 'wijs', 'veiling') and any(q.prof == p.prof for q in b.spelers.values()) for b in SESSIES.values()):
+            raise Fout('Dat kan niet tijdens een ronde. Probeer het straks nog eens.')
+        begin_opnieuw(PROFIELEN[p.prof])
+        for q in s_alle(p.prof):
+            q.dier, q.duel, q.voor, q.nieuw = PROFIELEN[p.prof]['dier'], None, 0, []
+        bewaar_scores(p.prof)
     elif actie == 'glans':                             # een gouden poppetje mag ook zijn gewone kleuren dragen
         v, x = PROFIELEN[p.prof], d.get('dier')
         if x not in v['goud']:
@@ -1683,7 +1708,7 @@ def verwerk(actie, d):
         elif wie != p.id:
             s.van_boord(wie)
     elif actie == 'archief2':                          # verse reservekopieen van iedereen aan boord, na een ronde
-        rij = [q for q in s.spelers.values() if not q.kijker and PROFIELEN[q.prof]['schelpen']]
+        rij = [q for q in s.spelers.values() if not q.kijker and (PROFIELEN[q.prof]['schelpen'] or PROFIELEN[q.prof]['her'])]
         rij = rij[:60] if p.kijker or p.id == s.host else random.sample(rij, min(8, len(rij)))      # de host en het grote scherm bewaren iedereen
         return {'pakken': [[PROFIELEN[q.prof]['id'], maak_pak(q.prof)] for q in rij] + [['w' + hashlib.sha256(c.encode()).hexdigest()[:8], maak_pak(c)] for c in sorted(GEWIST)[:10]]}
     elif actie == 'weg':

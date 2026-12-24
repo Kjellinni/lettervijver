@@ -151,6 +151,19 @@ def main():
     assert api('jaar', **zelf)['rondes'] == 1 if j['beeld']['jaar'] else 'fout' in api('jaar', **zelf)
     ok('na een herstart: zelfde boot met vlag, geschiedenis en records')
 
+    j = api('join', code=ik[1]['code'], naam='Bram', profiel=codes[1])
+    bram = {'code': ik[1]['code'], 'id': j['id'], 'token': j['token']}
+    oude_kaart, gb = j['beeld']['prof']['kaart'], api('geschiedenis', **bram)
+    assert j['beeld']['prof']['alles'] >= 1 and api('opnieuw', **bram, zeker='opnieuw')['beeld']['prof']['alles'] == 0
+    stop(p)
+    p = start()
+    a = api('account', profiel=codes[1], kaart=oude_kaart)['account']
+    assert a['naam'] == 'Bram' and a['stap'] == 0, a
+    j = api('join', code=ik[1]['code'], naam='Bram', profiel=codes[1], kaart=oude_kaart)
+    assert j['beeld']['prof']['alles'] == 0
+    assert api('geschiedenis', code=ik[1]['code'], id=j['id'], token=j['token']) == gb
+    ok('opnieuw beginnen blijft na een herstart, de geschiedenis ook')
+
     s, b = beheer(WW)
     assert s == 200, b
     z = zipfile.ZipFile(io.BytesIO(b))

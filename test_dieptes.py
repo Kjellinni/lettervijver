@@ -95,3 +95,28 @@ assert doe('glans', dier='eend', aan=True)['beeld']['spelers'][0]['look'][5] is 
 assert doe('ik', dier='otter')['beeld']['spelers'][0]['dier'] == 'eend'      # nog niet vrijgespeeld
 S.neem_over('BBBBBBBB', json.loads(json.dumps(v)))
 print('ok  onderduiken kan niet tijdens een ronde of te vroeg, en goud kan je aan- en uitzetten')
+
+v.update(schelpen=200, diep=2, basis=95, eigen=['kat', 'otter'], goud=['eend'], items=['h1'], woorden=900, punten=1500, rondes=60, winst=9, langste='waterlelie', thema='rivier', dier='otter', stijl={'hoed': 'h1'})
+S.look(v), S.teller(v)
+p.dier, kopie, pak = 'otter', S.maak_kaart(v), S.maak_pak('BBBBBBBB')
+assert 'fout' in doe('opnieuw') and 'fout' in doe('opnieuw', zeker=True) and v['schelpen'] == 200
+s.fase, s.start, s.eind = 'spel', time.time() + 60, time.time() + 90
+assert 'fout' in doe('opnieuw', zeker='opnieuw') and v['schelpen'] == 200
+s.fase = 'lobby'
+voor = S.cijfers(v)
+b = doe('opnieuw', zeker='opnieuw')['beeld']
+q = b['prof']
+assert not (q['stap'] or q['alles'] or q['diep'] or q['eigen'] or q['goud'] or q['items'] or q['stijl'] or q['dicht'] or q['keuze'] or q['duik']) and q['thema'] == 'vijver' and q['open'] == ['vijver'], q
+assert not any(m[1] or m[4] for m in q['mijl']) and b['spelers'][0]['dier'] == 'eend' and p.prof == 'BBBBBBBB'
+assert {k: x for k, x in S.cijfers(v).items() if k not in ('dier', 'niv', 'look')} == {k: x for k, x in voor.items() if k not in ('dier', 'niv', 'look')}
+assert S.vooruit(v) == []                                                    # oude rondes geven niet meteen weer beloningen
+S.lees_kaart(kopie), S.lees_pak(pak)
+assert v['schelpen'] == 0 and v['her'] == 1
+later = json.loads(json.dumps(v))
+S.PROFIELEN.pop('BBBBBBBB')                                                  # na een herstart zonder database
+S.lees_pak(pak)
+assert S.PROFIELEN['BBBBBBBB']['schelpen'] == 200
+S.PROFIELEN['BBBBBBBB']['t'] = time.time() + 99                              # ook als er met de oude kopie nog gespeeld werd
+S.neem_over('BBBBBBBB', later)
+assert S.PROFIELEN['BBBBBBBB']['schelpen'] == 0
+print('ok  opnieuw beginnen wist enkel wat je verzamelde, en een oude kopie zet niets terug')

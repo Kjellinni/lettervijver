@@ -20,11 +20,11 @@ EXTRA = ['vos', 'uil', 'egel', 'krab', 'inktvis', 'pinguin', 'beer', 'bij', 'kat
 OPTIES = {'tijd': (60, 120, 180, 300), 'rondes': (1, 3, 5, 7), 'bord': (4, 5, 6), 'min': (3, 4, 5),
           'modus': ('klassiek', 'uniek'), 'teams': (0, 2, 3, 4), 'goud': (True, False), 'mee': (True, False), 'tempo': (1, 2, 3)}
 # Spelvormen met het kleinste aantal spelers. Na elke 3 rondes stemt de groep over 3 willekeurige vormen.
-MODI = {'klassiek': 1, 'reiger': 2, 'rik': 1, 'gebied': 2, 'kans': 1, 'eigen': 1, 'estafette': 4, 'spion': 3, 'vlotten': 4, 'omgekeerd': 1, 'ketting': 1, 'veiling': 2}
+MODI = {'klassiek': 1, 'reiger': 2, 'rik': 1, 'gebied': 2, 'kans': 1, 'eigen': 1, 'estafette': 4, 'spion': 3, 'vlotten': 4, 'omgekeerd': 1, 'ketting': 1, 'veiling': 2, 'oefen': 1}
 SPELNAAM = {'ketting': 'Kettingreactie', 'omgekeerd': 'Omgekeerde ronde', 'kans': 'Eén kans', 'rik': 'Samen tegen Rik', 'veiling': 'Woordenveiling'}      # voor opdrachten
 # Woordenveiling: seconden om de tijd te kiezen, om te kijken en om te bieden, en de tijden waaruit de groep kiest
 V_TIJD, V_KIJK, V_BIED, V_KEUZE, EMOJI = 12, 10, 20, (30, 45, 60, 90), 6
-STEM_NA, STEM_TIJD, BEURT, REIGER_STAP, WIJS_TIJD = 3, 25, 15, 30, 60
+STEM_NA, STEM_TIJD, BEURT, REIGER_STAP, WIJS_TIJD, OEFENTIJD = 3, 25, 15, 30, 60, 30
 STANDAARD = {'spel': 'klassiek', 'tijd': 120, 'rondes': 3, 'bord': 4, 'min': 3, 'modus': 'klassiek', 'teams': 0, 'goud': True, 'mee': True, 'tempo': 2}
 GEW = {'e': 17, 'n': 9, 'a': 8, 't': 7, 'r': 7, 'i': 6, 'o': 6, 'd': 5, 's': 5, 'l': 4.6, 'g': 3, 'k': 3.2, 'm': 2.6, 'v': 2,
        'u': 2, 'b': 2, 'p': 2.2, 'h': 2, 'w': 1.3, 'z': 1.1, 'ij': 1.3, 'c': .8, 'f': .8, 'j': .5}
@@ -180,6 +180,10 @@ def valse_woorden(bord, n, aantal=4):
 
 
 GROF = re.compile('neuk|kut|lul|hoer|tiet|slet|geil|neger|porn|trut|snol|pedo|spast|kloot|klote|seks|dildo|nikker')
+MAKKELIJK = set('''vis maan roos boer kat hond boom steen been neus oor arm hand mand land zand zee meer peer beer ster trein laan raam
+                deur bal bel bed dak tak zon ton kom dag weg pan man tas das gras glas les mes nest rest tent lamp melk wolk nat rat
+                tien zes een drie vier rood brood goed groen lief klein snel oma opa eten lopen spelen water regen tijd rijst ei eend
+                geit koe kip appel ezel adem avond open oven egel mier rij blij vrij lijn wijn trui huis muis tuin'''.split())      # eerst deze woorden als hint in de oefenronde
 GEEN_HINT = {'kut', 'lul', 'pik', 'pis', 'sex', 'hoer'}
 
 
@@ -616,6 +620,11 @@ class Speler:
         self.laat, self.duel = False, None             # vond een woord op de valreep, en lopend duel met Rik
 
 
+def hintlijst(oplos):
+    """Woorden om te tonen in een oefenronde: eerst makkelijke, dan van kort naar lang."""
+    return sorted((w for w in oplos if w not in GEEN_HINT), key=lambda w: (w not in MAKKELIJK, len(w), random.random()))[:80]
+
+
 class Sessie:
     def __init__(self, code):
         self.code, self.spelers, self.host, self.inst = code, {}, None, dict(STANDAARD)
@@ -627,6 +636,7 @@ class Sessie:
         self.gkist = {'n': 0, 'doel': 150, 'keer': 0}   # groepskist: vult zich met alle woorden van de avond
         self.stem, self.sinds_stem = None, 0           # lopende stemming, en rondes sinds de vorige
         self.eigen_lijst, self.rik_niveau = [], 1
+        self.voor_oefen, self.bewaard, self.oefenuit = 'klassiek', None, None      # een oefenronde laat het spel zoals het was
         self.m = {}                                    # gegevens van de spelvorm tijdens een ronde
         self.naam, self.hersteld, self.host_terug = bootnaam(code), False, False
         self.ban, self.op_slot, self.bekend, self.weg = [], False, set(), {}      # [nr, naam, profiel, toestel], en waarom iemand weg is
@@ -691,7 +701,7 @@ class Sessie:
     def teams(self):
         """Hoeveel teams er nu zijn. Sommige spelvormen kiezen dat zelf."""
         spel, t = self.inst['spel'], self.inst['teams']
-        return 2 if spel == 'gebied' else t or 2 if spel == 'estafette' else 0 if spel in ('reiger', 'rik', 'spion', 'vlotten', 'veiling') else t
+        return 2 if spel == 'gebied' else t or 2 if spel == 'estafette' else 0 if spel in ('reiger', 'rik', 'spion', 'vlotten', 'veiling', 'oefen') else t
 
     def verdeel(self):
         """Zet iedereen in een team als de teams niet kloppen of te ongelijk zijn."""
@@ -740,10 +750,14 @@ class Sessie:
         return sum(self.speelt(p) and self.actief(p) for p in self.spelers.values()) >= MODI[spel]
 
     def open_stemming(self):
-        kan = [k for k in MODI if k != 'klassiek' and self.kan_spelen(k)]      # Klassiek staat er altijd bij
+        kan = [k for k in MODI if k not in ('klassiek', 'oefen') and self.kan_spelen(k)]      # Klassiek staat er altijd bij
         self.stem = {'keuze': ['klassiek'] + random.sample(kan, min(3, len(kan))), 'stemmen': {}, 'eind': 0, 'klaar': False, 'door': ''}
 
     def kies_spel(self, spel, door):
+        if spel == 'oefen':                            # oefenen is geen echte ronde: de stemming en de teams blijven
+            if self.inst['spel'] != 'oefen':
+                self.voor_oefen, self.inst['spel'] = self.inst['spel'], spel
+            return
         self.inst['spel'] = spel
         if self.stem:
             self.stem.update(klaar=True, door=door)
@@ -756,6 +770,9 @@ class Sessie:
     def begin(self):
         if not any(self.speelt(p) for p in self.spelers.values()):
             raise Fout('Er is nog geen speler. Laat iemand de QR-code scannen of speel zelf mee.')
+        self.oefenuit = None
+        if self.inst['spel'] == 'oefen':
+            return self.begin_oefen()
         if self.stem and not self.stem['klaar']:
             self.sluit_stemming()
         spel, n = self.inst['spel'], self.inst['bord']
@@ -808,6 +825,40 @@ class Sessie:
         if spel == 'veiling':                          # eerst samen de tijd kiezen, dan kijken en bieden
             self.m.update(stap='tijd', tijd={}, duur_=60, hoog=None, wie=None, bod=0, gok={}, mee=[p.id for p in mee])
             self.fase, self.start, self.eind = 'veiling', 0, time.time() + V_TIJD + 3
+
+    # ---- Oefenronde: niets telt mee, en daarna staat alles weer zoals ervoor ----
+    OEFENVELDEN = ('woorden', 'ronde', 'nieuw', 'laatst', 'hint', 'laat', 'klaar', 'mis')
+
+    def begin_oefen(self):
+        self.bewaard = ({k: getattr(self, k) for k in ('fase', 'uitslag', 'stem', 'm', 'bord', 'oplos', 'goud')},
+                        {p.id: {k: getattr(p, k) for k in self.OEFENVELDEN} for p in self.spelers.values()})
+        for p in self.spelers.values():
+            p.woorden, p.ronde, p.nieuw, p.laatst, p.hint, p.laat, p.klaar = {}, 0, [], 0, '', False, False
+        self.bord, self.oplos = maak_bord(self.inst['bord'], self.inst['min'])
+        self.m, self.goud = {'gedaan': set(), 'hints': hintlijst(self.oplos)}, -1
+        self.fase, self.uitslag, self.stem = 'spel', None, None
+        self.start = time.time() + 8
+        self.eind = self.start + OEFENTIJD
+
+    def rond_oefen_af(self):
+        mee = [p for p in self.spelers.values() if self.speelt(p)]
+        self.oefenuit = {'nr': secrets.token_hex(4), 'tot': time.time() + 60, 'samen': len({w for p in mee for w in p.woorden}), 'aantal': len(self.oplos),
+                         'wie': {p.id: [len(p.woorden), p.ronde, [w for w in self.m['hints'] if w not in p.woorden][:6]] for p in mee}}
+        spel, spelers = self.bewaard
+        for k, v in spel.items():
+            setattr(self, k, v)
+        for p in self.spelers.values():
+            for k, v in spelers.get(p.id, {'woorden': {}, 'ronde': 0, 'nieuw': [], 'laatst': 0, 'hint': '', 'laat': False, 'klaar': False, 'mis': 0}).items():
+                setattr(p, k, v)
+        if self.stem and not self.stem['klaar']:       # de stemming krijgt opnieuw haar volle tijd
+            self.stem['eind'] = 0
+        self.bewaard, self.inst['spel'] = None, self.voor_oefen
+        self.verdeel()
+
+    def beeld_oefen(self, p):
+        o = self.oefenuit
+        if o and time.time() < o['tot']:
+            return {'nr': o['nr'], 'samen': o['samen'], 'aantal': o['aantal'], 'mijn': o['wie'].get(p.id)}
 
     @staticmethod
     def maak_vlotten(mee):
@@ -1044,7 +1095,7 @@ class Sessie:
     def geef_hint(self, p):
         """Na 15 seconden zonder nieuw woord: een zo kort mogelijk woord dat de speler nog niet heeft."""
         nu = time.time()
-        if self.fase != 'spel' or not self.speelt(p) or self.inst['spel'] in ('kans', 'estafette', 'veiling') or self.mag(p, nu) or nu >= self.eind or nu - max(self.start, p.laatst, p.sinds) < 14:
+        if self.fase != 'spel' or not self.speelt(p) or self.inst['spel'] in ('kans', 'estafette', 'veiling', 'oefen') or self.mag(p, nu) or nu >= self.eind or nu - max(self.start, p.laatst, p.sinds) < 14:
             return ''
         if not p.hint:
             na = self.ketting_letter(p) if self.inst['spel'] == 'ketting' else ''
@@ -1185,6 +1236,8 @@ class Sessie:
         return uit, ''
 
     def rond_af(self):
+        if self.inst['spel'] == 'oefen':
+            return self.rond_oefen_af()
         tot = self.m.get('duur') or min(time.time(), self.eind)
         spel = self.inst['spel']
         mee = [p for p in self.spelers.values() if self.speelt(p)]
@@ -1307,6 +1360,8 @@ class Sessie:
             return None
         if spel == 'vlotten':
             return {'vlot': m['vlot'], 'mijn': self.vlot(p) if p.id in sum(m['vlot'], []) else [], 'pt': self.nu_punten(p), 'n': sum(len(self.spelers[i].woorden) for i in self.vlot(p) if i in self.spelers)}
+        if spel == 'oefen':
+            return {'oefen': True}
         if spel == 'omgekeerd':
             return {}
         if spel == 'ketting':
@@ -1344,14 +1399,14 @@ class Sessie:
         live, v = self.fase == 'spel', PROFIELEN[p.prof]
         baas = p.id == self.host or p.beheer
         groot = any(q.kijker and self.actief(q) for q in self.spelers.values())
-        return {'boot': self.naam, 'vlag': (VAST.get(self.code) or {}).get('vlag'), 'db': bool(OPSLAG), 'jaar': jaar_nu(), 'emo': self.emo if self.onthult() and (p.kijker or not self.speelt(p) or not groot) else [], 'slot': self.op_slot, 'ban': [b[:2] for b in self.ban] if baas else [], 'code': self.code, 'fase': self.fase, 'ronde': self.ronde, 'inst': self.inst, 'teams': self.teams(), 'spel': self.beeld_spel(p, nu), 'stem': self.beeld_stem(p), 'gkist': self.gkist, 'naarstem': STEM_NA - self.sinds_stem, 'eigen': self.eigen_lijst if p.id == self.host else None, 'host': self.host, 'ik': p.id,
+        return {'boot': self.naam, 'vlag': (VAST.get(self.code) or {}).get('vlag'), 'db': bool(OPSLAG), 'jaar': jaar_nu(), 'emo': self.emo if self.onthult() and (p.kijker or not self.speelt(p) or not groot) else [], 'slot': self.op_slot, 'ban': [b[:2] for b in self.ban] if baas else [], 'code': self.code, 'fase': self.fase, 'ronde': self.ronde, 'inst': self.inst, 'teams': self.teams(), 'spel': self.beeld_spel(p, nu), 'stem': self.beeld_stem(p), 'gkist': self.gkist, 'naarstem': STEM_NA - self.sinds_stem, 'oefenuit': self.beeld_oefen(p), 'eigen': self.eigen_lijst if p.id == self.host else None, 'host': self.host, 'ik': p.id,
                 'aftel': max(0, self.start - nu) if live else 0, 'over': max(0, self.eind - max(nu, self.start)) if live else 0,
                 'bord': self.bord if begonnen else None, 'goud': self.goud if begonnen else -1, 'oplos': len(self.oplos),
                 'mijn': list(p.woorden.items()) if live else [], 'uitslag': {'nr': heb} if self.uitslag and self.uitslag['nr'] == heb else self.uitslag,
                 'onthul': {'sinds': nu - self.onthul, 'per': self.per} if self.onthult() else None, 'extern': EXTERN, 'ips': IPS, 'vondst': [] if self.speelt(p) else self.vondsten, 'poort': POORT, 'telt': self.telt_mee(), 'nieuw': [] if self.onthult() else p.nieuw,
                 'tvthema': PROFIELEN[self.spelers[self.host].prof]['thema'] if self.host in self.spelers else 'vijver',
                 'voor': max(0, p.voor - v['basis']), 'prof': profielbeeld(v, hebp),
-                'spelers': [{'id': q.id, 'naam': q.naam, 'dier': q.dier, 'kleur': q.kleur, 'niv': niveau(PROFIELEN[q.prof]), 'look': look(PROFIELEN[q.prof], q.dier), 'team': q.team, 'totaal': q.totaal + (self.nu_punten(q) if live else 0),
+                'spelers': [{'id': q.id, 'naam': q.naam, 'dier': q.dier, 'kleur': q.kleur, 'niv': niveau(PROFIELEN[q.prof]), 'look': look(PROFIELEN[q.prof], q.dier), 'team': q.team, 'totaal': self.nu_punten(q) if live and self.inst['spel'] == 'oefen' else q.totaal + (self.nu_punten(q) if live else 0),
                              'ronde': 0 if self.fase == 'wijs' else self.nu_punten(q), 'n': len(q.woorden), 'alles': len(q.alles), 'aan': self.actief(q), 'kijkt': q.kijker, 'speelt': self.speelt(q), 'beheer': q.beheer, 'klaar': q.klaar} for q in self.spelers.values()]}
 
 
@@ -1565,11 +1620,13 @@ def verwerk(actie, d):
         extra['antwoord'] = s.woord(p, d.get('pad'))
     elif actie == 'hint':
         extra['hint'] = s.geef_hint(p)
+        if s.fase == 'spel' and s.inst['spel'] == 'oefen' and time.time() >= s.start:
+            extra['hints'] = s.m['hints']
     elif actie == 'oefen':                              # los oefenraster in de lobby, zonder punten
         if s.fase != 'lobby':
             raise Fout('Oefenen kan enkel in de lobby.')
         b, o = maak_bord(4, 3)
-        return {'oefen': {'bord': b, 'woorden': sorted(o)}}
+        return {'oefen': {'bord': b, 'woorden': sorted(o), 'hints': hintlijst(o)}}
     elif actie == 'ik':
         if 'naam' in d:
             p.naam = s.vrije_naam(d['naam'], p)

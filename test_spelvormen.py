@@ -241,9 +241,93 @@ def veiling():
         einde(s, ik)
 
 
+def oefenen():
+    """Een oefenronde vanuit de lobby, tussen twee rondes met een lopende stemming, en na het laatste: alles staat daarna zoals ervoor."""
+    import copy
+    bewaard = []
+    S.OPSLAG = types.SimpleNamespace(bewaar=lambda c: bewaard.append('acc'), ronde=lambda *a: bewaard.append('ronde'), is_gewist=lambda c: False, geladen=True)
+    try:
+        s, ik = boot('reiger', 4, rondes=5, teams=2)
+        extra = []
+
+        def foto():
+            return copy.deepcopy((s.fase, s.ronde, s.sinds_stem, s.uitslag, s.historie, s.wie, s.gkist, s.achter, s.inst['spel'],
+                                  {k: v for k, v in (s.stem or {}).items() if k != 'eind'}, S.PROFIELEN,
+                                  [(p.totaal, p.ronde, p.woorden, p.alles, p.uniek, p.mis, p.nieuw, p.voor, p.team, p.klaar) for p in s.spelers.values() if p.id not in extra]))
+
+        def oefen():
+            voor, n = foto(), len(bewaard)
+            S.verwerk('spel', {**ik[0], 'spel': 'oefen'})
+            b = S.verwerk('start', ik[0])['beeld']
+            assert b['fase'] == 'spel' and b['aftel'] and not b['telt'] and 'hints' not in S.verwerk('hint', ik[1])
+            b = stap(ik, 9)[1]
+            assert b['bord'] and 28 < b['over'] <= 30 and b['spel'] == {'oefen': True}
+            h = S.verwerk('hint', ik[1])['hints']
+            assert h and len(h) == len(set(h)) <= 80 and set(h) <= s.oplos and not set(h) & S.GEEN_HINT
+            for w in h[:6]:
+                assert leg(s, ik[1], w)['ok']
+            leg(s, ik[2], h[0])
+            assert [q['totaal'] for q in stap(ik, 1)[1]['spelers']][1] == sum(map(S.punten, h[:6]))
+            return voor, n, h
+
+        def klaar(voor, n, h):
+            b = S.verwerk('stand', ik[1])['beeld']
+            o = b['oefenuit']
+            assert foto() == voor and len(bewaard) == n and s.bewaard is None
+            assert o['samen'] == 6 and o['mijn'][0] == 6 and not set(o['mijn'][2]) & set(h[:6])
+            stap(ik, 61)
+            assert not S.verwerk('stand', ik[1])['beeld']['oefenuit']
+
+        x = oefen()
+        stap(ik, 31)
+        klaar(*x)
+        S.verwerk('inst', {**ik[0], 'naam': 'teams', 'waarde': 0})
+        for _ in range(3):
+            S.verwerk('spel', {**ik[0], 'spel': 'klassiek'})
+            S.verwerk('start', ik[0])
+            stap(ik, 9)
+            for i in ik:
+                for w in random.sample(sorted(s.oplos), 5):
+                    leg(s, i, w)
+            stap(ik, 40)
+            einde(s, ik)
+        assert s.fase == 'uitslag' and s.stem and not s.stem['klaar'] and S.STEM_TIJD
+        assert 'oefen' not in s.stem['keuze'] and bewaard.count('ronde') == 3
+        S.verwerk('stem', {**ik[1], 'spel': s.stem['keuze'][0]})
+        x = oefen()
+        j = S.verwerk('join', {'code': s.code, 'naam': 'Laat', 'toestel': 'laat'})      # wie tijdens het oefenen binnenkomt, doet gewoon mee
+        extra.append(j['id'])
+        S.verwerk('stop', ik[0])                       # de host mag ook vroeger stoppen
+        assert foto()[0] == 'uitslag' and foto() == x[0] or len(S.PROFIELEN) == len(x[0][10]) + 1
+        assert s.stem['stemmen'] and not s.stem['klaar'] and s.spelers[j['id']].ronde == 0
+        stap(ik, S.STEM_TIJD + 1)
+        assert s.stem['klaar']
+        for _ in range(2):
+            S.verwerk('spel', {**ik[0], 'spel': 'klassiek'})
+            S.verwerk('start', ik[0])
+            stap(ik, 9)
+            einde(s, ik)
+        assert s.fase == 'einde'
+        x = oefen()
+        S.verwerk('verwijder', {**ik[0], 'wie': ik[3]['id']})
+        x[0][11].pop(3)
+        stap(ik[:3], 31)
+        assert s.fase == 'einde' and foto()[:10] == x[0][:10]
+        assert S.verwerk('opnieuw', ik[0])['beeld']['fase'] == 'lobby'
+        S.verwerk('spel', {**ik[0], 'spel': 'oefen'})   # iemand alleen
+        s, ik = boot('oefen', 1)
+        S.verwerk('start', ik[0])
+        stap(ik, 60)
+        assert s.fase == 'lobby' and s.inst['spel'] == 'klassiek'
+    finally:
+        S.OPSLAG = None
+
+
 def alles():
     """Elke spelvorm drie rondes, met 1 tot 18 spelers die willekeurige woorden vinden, en een groot scherm dat meekijkt."""
     for spel, minst in S.MODI.items():
+        if spel == 'oefen':                            # geen echte ronde, zie oefenen()
+            continue
         for n in {minst, 5, 18}:
             if n < minst:
                 continue
@@ -294,6 +378,6 @@ def sfeer():
     mis('records', {**ik[0]})
 
 
-for f in (vlotten, omgekeerd, ketting, veiling, sfeer, alles):
+for f in (vlotten, omgekeerd, ketting, veiling, oefenen, sfeer, alles):
     f()
     print('ok ', f.__name__, flush=True)

@@ -200,7 +200,7 @@ LEEG = {'naam': '', 'dier': 'eend', 'kleur': 0, 'woorden': 0, 'punten': 0, 'tijd
 
 def vul_aan(v):
     """Nieuw of ouder profiel met alle velden die het spel nu verwacht."""
-    p = {**LEEG, 'mijl': [], 'eigen': [], 'items': [], 'geheim': [], 'stijl': {}, 'kist': {'w': 0, 'l': 0, 'g': 0, 'n': 0}, 'keus': {'r': 0, 'i': None, 'n': 0, 'v': []}, 'baas': 0, 'seizoen': None, 'geclaimd': None, **v}
+    p = {**LEEG, 'mijl': [], 'eigen': [], 'items': [], 'geheim': [], 'stijl': {}, 'kist': {'w': 0, 'l': 0, 'g': 0, 'n': 0}, 'keus': {'r': 0, 'i': None, 'n': 0, 'v': []}, 'baas': 0, 'seizoen': None, 'geclaimd': None, 'dicht': [], 'kisten': 0, **v}
     if p['geclaimd'] is None:
         p['geclaimd'] = [3 * i for i in range(1, p['beloond'] + 1)]
     return p
@@ -281,8 +281,27 @@ def krijg(v, item, bron):
     return [{'soort': 'item', 'id': item, 'bron': bron}]
 
 
+def geef_kist(v, item, bron):
+    """Een vrijgespeelde kist komt dicht in de galerij. De speler opent ze zelf."""
+    if not item:
+        return []
+    v['kisten'] += 1
+    v['dicht'].append([item, bron, v['kisten']])
+    return [{'soort': 'kist', 'bron': bron, 'nr': v['kisten']}]
+
+
+def open_kist(v, nr):
+    k = next((k for k in v['dicht'] if k[2] == nr), None)
+    if not k:
+        raise Fout('Deze kist is al open.')
+    v['dicht'].remove(k)
+    krijg(v, k[0], k[1])
+    return {'id': k[0], 'bron': k[1]}
+
+
 def uit_pot(v, zeldzaam, volgorde=False):
-    over = [i for i, x in ITEMS.items() if x[2] == zeldzaam and i not in v['items']]
+    weg = {*v['items'], *(k[0] for k in v['dicht'])}      # wat al in een dichte kist zit, valt niet nog eens
+    over = [i for i, x in ITEMS.items() if x[2] == zeldzaam and i not in weg]
     return (over[0] if volgorde else random.choice(over)) if over else None
 
 
@@ -328,7 +347,7 @@ def na_ronde(v, w, uniek, won, spel, ronde, laat, samen):
         for x, n in (('w', len(w)), ('l', lang), ('g', int(won))):
             q[x] = min(doel[x], q[x] + n)
         if all(q[x] >= doel[x] for x in doel):
-            uit += krijg(v, uit_pot(v, 'legende'), 'kist')
+            uit += geef_kist(v, uit_pot(v, 'legende'), 'kist')
             v['kist'] = {'w': 0, 'l': 0, 'g': 0, 'n': q['n'] + 1}
     return uit
 
@@ -372,7 +391,7 @@ def vooruit(v):
         v['geclaimd'].append(plaats)
         dicht = [k for k in WERELDEN if k not in werelden]
         if wat == 'item':
-            uit += krijg(v, uit_pot(v, 'gewoon', True), 'pad')
+            uit += geef_kist(v, uit_pot(v, 'gewoon', True), 'pad')
         elif wat == 'meester':
             uit += krijg(v, 'vijvermeester', 'pad')
         elif wat == 'wereld' and dicht:
@@ -400,7 +419,7 @@ def profielbeeld(v, heb):
          'pad': PAD, 'opdr': [opdracht(v, 'dag'), opdracht(v, 'week')],
          'mijl': [[tekst, min(teller(v)[wat], doel), doel, st, f'{wat}{doel}' in v['mijl']] for wat, doel, st, tekst, _ in MIJLPALEN]}
     z, k = seizoen(v), v['keus']
-    b.update(items=v['items'], stijl=v['stijl'], seizoen=[z['m'], z['n']], geheim=[[t if g in v['geheim'] else None] for g, t in DATA['geheim']],
+    b.update(items=v['items'], dicht=[[nr, bron] for _, bron, nr in v['dicht']], stijl=v['stijl'], seizoen=[z['m'], z['n']], geheim=[[t if g in v['geheim'] else None] for g, t in DATA['geheim']],
              kist=[v['kist'], kistdoel(v)] if uit_pot(v, 'legende') else None, keus=[aanbod(v), k['i'], k['n']], baas=v['baas'])
     b['rondes'] = teller(v)['rondes']
     b['nr'] = f'{zlib.crc32(json.dumps(b).encode()):08x}'
@@ -730,6 +749,8 @@ class Sessie:
     def naar_ranglijst(self, mee, tot):
         echt = {p.id: [w for w in p.woorden if w in self.oplos] for p in mee}      # geen namen of valse woorden
         actief = [p for p in mee if echt[p.id] and tot - max(self.start, p.sinds) >= (30 if self.inst['spel'] == 'klassiek' else 2)]
+        for p in mee:                                  # telt de ronde niet mee, dan is er ook niets bijgekomen
+            p.voor, p.nieuw = PROFIELEN[p.prof]['schelpen'], []
         prest, spel = self.m.get('prest', {}), self.inst['spel']
         self.gkist['doel'] = max(self.gkist['doel'], round(max(150, 60 * len(actief)) * (1 + .5 * self.gkist['keer'])))
         self.gkist['n'] += sum(len(echt[p.id]) for p in actief)
@@ -754,7 +775,7 @@ class Sessie:
                 t[k] = max(t[k], n) if k == 'rik' else t[k] + n
             p.nieuw += na_ronde(v, echt[p.id], uniek, won, spel, p.ronde, p.laat, len(actief) > 1)
             if vol:
-                x = krijg(v, uit_pot(v, 'groep'), 'groep')
+                x = geef_kist(v, uit_pot(v, 'groep'), 'groep')
                 if not x:
                     stappen(v, 2)
                 p.nieuw += x or [{'soort': 'opdracht', 'tekst': 'De groepskist is vol', 'stappen': 2}]
@@ -1121,6 +1142,9 @@ def verwerk(actie, d):
     elif actie == 'stijl':
         zet_stijl(PROFIELEN[p.prof], d.get('wat'), d.get('waarde'))
         bewaar_scores()
+    elif actie == 'open':                              # een kist uit de galerij openen
+        extra['open'] = open_kist(PROFIELEN[p.prof], d.get('nr'))
+        bewaar_scores()
     elif actie == 'keus':
         v, i = PROFIELEN[p.prof], d.get('i')
         if v['keus']['i'] is None and type(i) is int and i in aanbod(v):
@@ -1144,7 +1168,7 @@ def verwerk(actie, d):
             pot = uit_pot(v, 'baas', True)
             v['baas'] += 1
             stappen(v, 3)
-            extra['duel']['nieuw'] = [{'soort': 'opdracht', 'tekst': 'Je versloeg Rik', 'stappen': 3}, *krijg(v, pot, 'baas'), *vooruit(v)]
+            extra['duel']['nieuw'] = [{'soort': 'opdracht', 'tekst': 'Je versloeg Rik', 'stappen': 3}, *geef_kist(v, pot, 'baas'), *vooruit(v)]
             bewaar_scores()
     elif actie == 'karakter':
         v = PROFIELEN[p.prof]

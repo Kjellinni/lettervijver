@@ -15,7 +15,12 @@ Zonder database bewaart de server alles in `scores.json`. Op een gratis webhost 
 - `LV_BEHEER`: een zelfgekozen wachtwoord van minstens 12 tekens. Daarmee download je op `/beheer` een reservekopie.
 - `LV_SLEUTEL`: enkel nodig buiten Render. Hiermee zijn de profielcodes versleuteld. Op Render dient het nummer van de service als sleutel. Verhuis je, geef dan dat nummer mee, anders zijn de accounts niet meer te openen.
 
-De tabellen maakt de server zelf. Testen op een lege testdatabase: `TEST_DB=postgresql://... python test_opslag.py`
+De tabellen maakt de server zelf.
+
+## Testen
+- `python test_spelvormen.py`: alle spelvormen met nagebootste spelers.
+- `python test_dieptes.py`: diepere wateren en gouden poppetjes.
+- `TEST_DB=postgresql://... python test_opslag.py`: de database. Alles in die testdatabase wordt gewist.
 
 ## Bronnen
 Woordenlijst: Stichting OpenTaal (https://www.opentaal.org), CC BY 3.0, gefilterd en zonder accenten.

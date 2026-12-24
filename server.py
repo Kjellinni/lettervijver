@@ -8,8 +8,11 @@ from bisect import bisect_left
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
+import dieptes
+
 MAP = os.path.dirname(os.path.abspath(__file__))
 BESTAND = {'/': ('index.html', 'text/html; charset=utf-8'), '/qrcode.js': ('qrcode.js', 'text/javascript; charset=utf-8')}
+DIEPBYTES = json.dumps(dieptes.GEGEVENS, ensure_ascii=False, separators=(',', ':')).encode()
 MAX_SPELERS, AFTEL, WEG_NA, HOST_WEG = 100, 4, 20, 90
 TEAMNAAM = ['Snoeken', 'Karpers', 'Libellen', 'Otters']
 DIEREN = ['eend', 'kikker', 'vis', 'slak', 'schildpad', 'zwaan']
@@ -18,6 +21,7 @@ OPTIES = {'tijd': (60, 120, 180, 300), 'rondes': (1, 3, 5, 7), 'bord': (4, 5, 6)
           'modus': ('klassiek', 'uniek'), 'teams': (0, 2, 3, 4), 'goud': (True, False), 'mee': (True, False), 'tempo': (1, 2, 3)}
 # Spelvormen met het kleinste aantal spelers. Na elke 3 rondes stemt de groep over 3 willekeurige vormen.
 MODI = {'klassiek': 1, 'reiger': 2, 'rik': 1, 'gebied': 2, 'kans': 1, 'eigen': 1, 'estafette': 4, 'spion': 3, 'vlotten': 4, 'omgekeerd': 1, 'ketting': 1, 'veiling': 2}
+SPELNAAM = {'ketting': 'Kettingreactie', 'omgekeerd': 'Omgekeerde ronde', 'kans': 'Eén kans', 'rik': 'Samen tegen Rik', 'veiling': 'Woordenveiling'}      # voor opdrachten
 # Woordenveiling: seconden om de tijd te kiezen, om te kijken en om te bieden, en de tijden waaruit de groep kiest
 V_TIJD, V_KIJK, V_BIED, V_KEUZE, EMOJI = 12, 10, 20, (30, 45, 60, 90), 6
 STEM_NA, STEM_TIJD, BEURT, REIGER_STAP, WIJS_TIJD = 3, 25, 15, 30, 60
@@ -190,6 +194,7 @@ SCOREBESTAND = os.environ.get('LV_SCORES') or os.path.join(MAP, 'scores.json')
 NIVEAUS = [(0, 'Kikkerdril'), (4, 'Dikkopje'), (10, 'Kikker'), (18, 'Waterhoen'), (27, 'IJsvogel'), (36, 'Vijverkoning')]
 # Vijverpad: elke opdracht geeft stappen, en op vaste plaatsen ligt een beloning. De motor en de pagina gebruiken dezelfde lijst.
 DATA = json.loads(r'''{"items": {"feesthoed": ["hoed", "Feesthoedje", "gewoon"], "zonnebril": ["bril", "Zonnebril", "gewoon"], "bubbels": ["spoor", "Bubbels", "gewoon"], "draai": ["dans", "Pirouette", "gewoon"], "strik": ["hoed", "Strik", "gewoon"], "kok": ["hoed", "Koksmuts", "gewoon"], "hartjes": ["spoor", "Hartjes", "gewoon"], "salto": ["dans", "Salto", "gewoon"], "piraat": ["hoed", "Piratenhoed", "gewoon"], "hartenbril": ["bril", "Hartenbril", "gewoon"], "wiebel": ["dans", "Wiebeldans", "gewoon"], "cowboy": ["hoed", "Cowboyhoed", "gewoon"], "sterren": ["spoor", "Sterren", "gewoon"], "duikbril": ["bril", "Duikbril", "gewoon"], "zweef": ["dans", "Zweven", "gewoon"], "muts": ["hoed", "Wollen muts", "gewoon"], "vuur": ["spoor", "Vuur", "gewoon"], "bolhoed": ["hoed", "Bolhoed", "gewoon"], "schuifel": ["dans", "Schuifeldans", "gewoon"], "koptelefoon": ["hoed", "Koptelefoon", "gewoon"], "krans": ["hoed", "Bloemenkrans", "groep"], "badeend": ["hoed", "Badeendje", "groep"], "discobril": ["bril", "Discobril", "groep"], "confetti": ["spoor", "Confetti", "groep"], "buiging": ["dans", "Diepe buiging", "groep"], "feestbeest": ["titel", "Feestbeest", "groep"], "aureool": ["hoed", "Aureool", "legende"], "vlammenkroon": ["hoed", "Vlammenkroon", "legende"], "regenboog": ["spoor", "Regenboog", "legende"], "bliksem": ["spoor", "Bliksem", "legende"], "raket": ["dans", "Raketstart", "legende"], "goud": ["tegel", "Gouden tegels", "legende"], "legende": ["titel", "Vijverlegende", "legende"], "rivaal": ["titel", "Riks rivaal", "baas"], "monocle": ["bril", "Monocle", "baas"], "veer": ["hoed", "Reigerveer", "baas"], "reigerpas": ["dans", "Reigerpas", "baas"], "rikkroon": ["hoed", "Kroon van Rik", "baas"], "meesterspion": ["titel", "Meesterspion", "opdracht"], "laatstereiger": ["titel", "Laatste reiger", "opdracht"], "rikverslager": ["titel", "Rikverslager", "opdracht"], "landheer": ["titel", "Landheer", "opdracht"], "scherpschutter": ["titel", "Scherpschutter", "opdracht"], "speurneus": ["titel", "Speurneus", "opdracht"], "sprinter": ["titel", "Sprinter", "opdracht"], "geheimzinnig": ["titel", "Geheimzinnig", "opdracht"], "vijvermeester": ["titel", "Vijvermeester", "opdracht"], "s1t": ["titel", "Nieuwjaarsduiker", "seizoen"], "s1s": ["spoor", "Vuurwerk", "seizoen"], "s1h": ["hoed", "Vuurwerkhoed", "seizoen"], "s2t": ["titel", "IJsdanser", "seizoen"], "s2s": ["spoor", "Sneeuwvlokken", "seizoen"], "s2h": ["hoed", "IJskroon", "seizoen"], "s3t": ["titel", "Lentekriebel", "seizoen"], "s3s": ["spoor", "Bloesem", "seizoen"], "s3h": ["hoed", "Bloesemtak", "seizoen"], "s4t": ["titel", "Plasstamper", "seizoen"], "s4s": ["spoor", "Regendruppels", "seizoen"], "s4h": ["hoed", "Paraplu", "seizoen"], "s5t": ["titel", "Bezige bij", "seizoen"], "s5s": ["spoor", "Honing", "seizoen"], "s5h": ["hoed", "Bijenkorf", "seizoen"], "s6t": ["titel", "Zonneklopper", "seizoen"], "s6s": ["spoor", "Zonnestralen", "seizoen"], "s6h": ["hoed", "Strohoed", "seizoen"], "s7t": ["titel", "Golfbreker", "seizoen"], "s7s": ["spoor", "Golven", "seizoen"], "s7h": ["hoed", "Kapiteinspet", "seizoen"], "s8t": ["titel", "Strandheld", "seizoen"], "s8s": ["spoor", "IJslolly", "seizoen"], "s8h": ["hoed", "IJshoorntje", "seizoen"], "s9t": ["titel", "Appelplukker", "seizoen"], "s9s": ["spoor", "Appelblaadjes", "seizoen"], "s9h": ["hoed", "Appel", "seizoen"], "s10t": ["titel", "Griezel", "seizoen"], "s10s": ["spoor", "Spookjes", "seizoen"], "s10h": ["hoed", "Pompoen", "seizoen"], "s11t": ["titel", "Mistloper", "seizoen"], "s11s": ["spoor", "Herfstwind", "seizoen"], "s11h": ["hoed", "Paddenstoel", "seizoen"], "s12t": ["titel", "Sneeuwreiger", "seizoen"], "s12s": ["spoor", "Lichtjes", "seizoen"], "s12h": ["hoed", "Kerstmuts", "seizoen"]}, "seizoenen": ["Nieuwjaar", "Vriesvijver", "Lentekriebels", "Aprilse grillen", "Bijenmaand", "Zomerzon", "Golven", "Vakantie", "Oogstfeest", "Griezelvijver", "Paddenstoelen", "Winterfeest"], "seizoen_doel": [[10, "t"], [25, "s"], [45, "h"]], "pad": [[2, "item"], [3, "karakter"], [5, "item"], [6, "wereld"], [8, "item"], [9, "karakter"], [11, "item"], [12, "wereld"], [14, "item"], [15, "karakter"], [17, "item"], [18, "wereld"], [20, "item"], [21, "karakter"], [23, "item"], [24, "wereld"], [26, "item"], [27, "karakter"], [29, "item"], [30, "wereld"], [32, "item"], [33, "karakter"], [35, "item"], [36, "wereld"], [39, "item"], [42, "karakter"], [46, "item"], [50, "karakter"], [54, "item"], [58, "karakter"], [62, "item"], [66, "karakter"], [70, "item"], [74, "karakter"], [78, "item"], [82, "karakter"], [84, "item"], [87, "item"], [90, "meester"]], "baas": [[15, 12], [30, 18], [45, 24], [60, 31], [80, 38]], "kist": {"w": [400, "Vind {} woorden"], "l": [20, "Vind {} woorden van 7 letters of meer"], "g": [10, "Win {} rondes"]}, "mijl": [["rik", 3, 1, "Haal niveau 3 tegen Rik", null], ["rik", 5, 3, "Haal niveau 5 tegen Rik", "rikverslager"], ["reiger", 1, 1, "Word de laatste reiger", null], ["reiger", 3, 2, "Word 3 keer de laatste reiger", "laatstereiger"], ["spion", 1, 1, "Ontsnap als spion", null], ["spion", 3, 3, "Ontsnap 3 keer als spion", "meesterspion"], ["speur", 3, 1, "Wijs 3 keer de juiste spion aan", null], ["gebied", 3, 2, "Win 3 keer de gebiedsstrijd", "landheer"], ["kans", 3, 2, "Heb 3 keer het langste woord bij Eén kans", "scherpschutter"], ["eigen", 10, 2, "Vind 10 verstopte woorden", "speurneus"], ["estafette", 3, 2, "Win 3 keer de estafette", "sprinter"]], "keus": [["lang", 8, "Vind {} woorden van 5 letters of meer"], ["woorden", 35, "Vind {} woorden"], ["punten", 50, "Verdien {} punten met woorden"], ["rondes", 4, "Speel {} rondes"], ["uniek", 12, "Vind {} woorden die niemand anders heeft"], ["winst", 2, "Win {} rondes tegen anderen"], ["kort", 20, "Vind {} woorden van 3 letters"], ["zeven", 3, "Vind {} woorden van 7 letters of meer"], ["vormen", 3, "Speel {} verschillende spelvormen"]], "geheim": [["spiegel", "Vind een woord van minstens 4 letters dat je ook achterstevoren kunt lezen"], ["tweeling", "Vind een woord van minstens 6 letters met dezelfde eerste en laatste letter"], ["klinkers", "Vind een woord met drie klinkers na elkaar"], ["medeklinkers", "Vind een woord met vier medeklinkers na elkaar"], ["nipt", "Vind een woord in de laatste 3 seconden"], ["dertien", "Eindig een ronde met precies 13 punten"], ["reeks", "Vind in een ronde 5 woorden met dezelfde beginletter"]]}''')
+DATA['items'].update(dieptes.ITEMS)
 ITEMS, PAD = DATA['items'], DATA['pad']
 KLEUREN = 12                                         # tegelkleuren die iedereen vrij mag kiezen
 MIJLPALEN = [('rondes', 1, 1, 'Speel je eerste ronde'), ('rondes', 5, 1, 'Speel 5 rondes'), ('rondes', 15, 2, 'Speel 15 rondes'), ('rondes', 40, 3, 'Speel 40 rondes'),
@@ -206,12 +211,13 @@ WERELDEN = {'vijver': ('Lelievijver', 'rondes', 0, 'Vanaf het begin beschikbaar'
             'schat': ('Schatkamer', 'opdr', 5, 'Haal 5 dag- of weekuitdagingen')}
 LEEG = {'naam': '', 'dier': 'eend', 'kleur': 0, 'woorden': 0, 'punten': 0, 'tijd': 0, 'rondes': 0, 'winst': 0, 'reeks': 0,
         'topreeks': 0, 'verslagen': 0, 'tegen': 0, 'langste': '', 'schelpen': 0, 'dag': None, 'week': None, 'tel': None, 'thema': 'vijver',
-        'open': None, 'mijl': [], 'beloond': 0, 'keuzes': 0, 'eigen': []}
+        'open': None, 'mijl': [], 'beloond': 0, 'keuzes': 0, 'eigen': [], 'diep': 0, 'basis': 0}
 
 
 def vul_aan(v):
     """Nieuw of ouder profiel met alle velden die het spel nu verwacht."""
-    p = {**LEEG, 'mijl': [], 'eigen': [], 'items': [], 'geheim': [], 'stijl': {}, 'kist': {'w': 0, 'l': 0, 'g': 0, 'n': 0}, 'keus': {'r': 0, 'i': None, 'n': 0, 'v': []}, 'baas': 0, 'seizoen': None, 'geclaimd': None, 'dicht': [], 'kisten': 0, 't': 0, **v}
+    p = {**LEEG, 'mijl': [], 'eigen': [], 'items': [], 'geheim': [], 'stijl': {}, 'kist': {'w': 0, 'l': 0, 'g': 0, 'n': 0}, 'keus': {'r': 0, 'i': None, 'n': 0, 'v': []}, 'baas': 0, 'seizoen': None, 'geclaimd': None, 'dicht': [], 'kisten': 0, 't': 0,
+         'dclaim': [], 'dtel': [], 'pop': {}, 'goud': [], 'mat': [], **v}
     if p['geclaimd'] is None:
         p['geclaimd'] = [3 * i for i in range(1, p['beloond'] + 1)]
     return p
@@ -272,9 +278,10 @@ def teller(v):
     return v['tel']
 
 
-def look(v):
-    """Wat anderen van je stijl zien: hoed, bril, winnaarsdans en titel."""
-    return [v['stijl'].get(k) for k in ('hoed', 'bril', 'dans', 'titel')]
+def look(v, dier=None):
+    """Wat anderen van je stijl zien: hoed, bril, winnaarsdans, titel, embleem en of het poppetje van goud is."""
+    dier = dier or v['dier']
+    return [*(v['stijl'].get(k) for k in ('hoed', 'bril', 'dans', 'titel')), dieptes.embleem(v), dier in v['goud'] and dier not in v['mat']]
 
 
 def seizoen(v):
@@ -426,8 +433,17 @@ def vooruit(v):
         elif wat == 'wereld' and dicht:
             werelden.append(dicht[0])
             uit.append({'soort': 'wereld', 'id': dicht[0]})
-        elif len(v['eigen']) + v['keuzes'] < len(EXTRA):
+        elif sum(d in EXTRA for d in v['eigen']) + v['keuzes'] < len(EXTRA):
             v['keuzes'] += 1
+    for wat, x in dieptes.beloningen(v):
+        if wat == 'item':
+            uit += geef_kist(v, x, 'diep')
+        elif wat == 'wereld':
+            werelden.append(x)
+            uit.append({'soort': 'wereld', 'id': x})
+        else:
+            v['eigen'].append(x)
+            uit.append({'soort': 'dier', 'id': x})
     z = seizoen(v)
     for doel, wat in DATA['seizoen_doel']:
         if z['n'] >= doel:
@@ -438,13 +454,13 @@ def vooruit(v):
 def keuze(v):
     """Drie personages om uit te kiezen. Het aanbod blijft gelijk tot de speler kiest."""
     rest = [d for d in EXTRA if d not in v['eigen']]
-    random.Random(f"{v['id']}{len(v['eigen'])}").shuffle(rest)
+    random.Random(f"{v['id']}{len(EXTRA) - len(rest)}").shuffle(rest)
     return rest[:3] if v['keuzes'] > 0 else []
 
 
 def profielbeeld(v, heb):
     n = niveau(v)
-    b = {'id': v['id'], 'stap': v['schelpen'], 'niv': n, 'titel': NIVEAUS[n][1], 'thema': v['thema'], 'open': open_werelden(v), 'eigen': v['eigen'], 'keuze': keuze(v),
+    b = {'id': v['id'], 'stap': dieptes.stap(v), 'alles': v['schelpen'], 'diep': v['diep'], 'duik': dieptes.mag_duiken(v), 'dtel': v['dtel'], 'pop': v['pop'], 'goud': v['goud'], 'mat': v['mat'], 'niv': n, 'titel': NIVEAUS[n][1], 'thema': v['thema'], 'open': open_werelden(v), 'eigen': v['eigen'], 'keuze': keuze(v),
          'pad': PAD, 'opdr': [opdracht(v, 'dag'), opdracht(v, 'week')],
          'mijl': [[tekst, min(teller(v)[wat], doel), doel, st, f'{wat}{doel}' in v['mijl']] for wat, doel, st, tekst, _ in MIJLPALEN]}
     z, k = seizoen(v), v['keus']
@@ -973,6 +989,13 @@ class Sessie:
             for k, n in prest.get(p.id, {}).items():
                 t[k] = max(t[k], n) if k == 'rik' else t[k] + n
             p.nieuw += na_ronde(v, echt[p.id], uniek, won, spel, p.ronde, p.laat, len(actief) > 1)
+            klaar, goud = dieptes.tel_ronde(v, p.dier, echt[p.id], uniek, won, spel, sum(map(punten, echt[p.id])))
+            for wat, doel, st in klaar:
+                stappen(v, st)
+                p.nieuw.append({'soort': 'opdracht', 'tekst': dieptes.tekst(wat, doel, SPELNAAM), 'stappen': st})
+            if goud:
+                stappen(v, 3)
+                p.nieuw.append({'soort': 'goud', 'id': p.dier})
             if vol:
                 x = geef_kist(v, uit_pot(v, 'groep'), 'groep')
                 if not x:
@@ -1188,7 +1211,7 @@ class Sessie:
                          [(p.prof, p.ronde, len(echt[p.id]), max(echt[p.id], key=len, default=''), p.prof in gewonnen, echt[p.id]) for p in mee])
         for p in mee:
             oud, echt = self.wie.get(PROFIELEN[p.prof]['id'], {}), [w for w in p.woorden if w in self.oplos]
-            self.wie[PROFIELEN[p.prof]['id']] = {'w': oud.get('w', 0) + len(echt), 'uq': oud.get('uq', 0) + sum(tel[w] == 1 for w in echt), 'lang': max([oud.get('lang', ''), *echt], key=len), 'naam': p.naam, 'dier': p.dier, 'kleur': p.kleur, 'niv': niveau(PROFIELEN[p.prof]), 'look': look(PROFIELEN[p.prof])}
+            self.wie[PROFIELEN[p.prof]['id']] = {'w': oud.get('w', 0) + len(echt), 'uq': oud.get('uq', 0) + sum(tel[w] == 1 for w in echt), 'lang': max([oud.get('lang', ''), *echt], key=len), 'naam': p.naam, 'dier': p.dier, 'kleur': p.kleur, 'niv': niveau(PROFIELEN[p.prof]), 'look': look(PROFIELEN[p.prof], p.dier)}
         lang = sorted(self.oplos - set(tel), key=lambda w: (-len(w), w))
         # elk gevonden woord met wie het vond en hoeveel punten die kreeg, eerst gedeelde, dan unieke woorden
         lijst = sorted(([w, [[i, p.woorden[w]] for p in mee if w in p.woorden for i in (vlot[p.id] if spel == 'vlotten' else [p.id])]] for w in tel), key=lambda x: (tel[x[0]] == 1, punten(x[0]), len(x[0]), x[0]))
@@ -1311,8 +1334,8 @@ class Sessie:
                 'mijn': list(p.woorden.items()) if live else [], 'uitslag': {'nr': heb} if self.uitslag and self.uitslag['nr'] == heb else self.uitslag,
                 'onthul': {'sinds': nu - self.onthul, 'per': self.per} if self.onthult() else None, 'extern': EXTERN, 'ips': IPS, 'vondst': [] if self.speelt(p) else self.vondsten, 'poort': POORT, 'telt': self.telt_mee(), 'nieuw': [] if self.onthult() else p.nieuw,
                 'tvthema': PROFIELEN[self.spelers[self.host].prof]['thema'] if self.host in self.spelers else 'vijver',
-                'voor': p.voor, 'prof': profielbeeld(v, hebp),
-                'spelers': [{'id': q.id, 'naam': q.naam, 'dier': q.dier, 'kleur': q.kleur, 'niv': niveau(PROFIELEN[q.prof]), 'look': look(PROFIELEN[q.prof]), 'team': q.team, 'totaal': q.totaal + (self.nu_punten(q) if live else 0),
+                'voor': max(0, p.voor - v['basis']), 'prof': profielbeeld(v, hebp),
+                'spelers': [{'id': q.id, 'naam': q.naam, 'dier': q.dier, 'kleur': q.kleur, 'niv': niveau(PROFIELEN[q.prof]), 'look': look(PROFIELEN[q.prof], q.dier), 'team': q.team, 'totaal': q.totaal + (self.nu_punten(q) if live else 0),
                              'ronde': 0 if self.fase == 'wijs' else self.nu_punten(q), 'n': len(q.woorden), 'alles': len(q.alles), 'aan': self.actief(q), 'kijkt': q.kijker, 'speelt': self.speelt(q), 'beheer': q.beheer, 'klaar': q.klaar} for q in self.spelers.values()]}
 
 
@@ -1493,7 +1516,7 @@ def verwerk(actie, d):
         if not v:
             raise Fout('Deze code is niet gevonden. Kijk ze na, of speel eerst nog eens op je andere toestel.')
         naam, dier, kleur = next(((p.naam, p.dier, p.kleur) for p in s_alle(code)), (v['naam'], v['dier'], v['kleur']))
-        return {'account': {'code': code, 'naam': naam or 'Speler', 'dier': dier, 'kleur': kleur, 'niv': niveau(v), 'look': look(v), 'stap': v['schelpen'], 'eigen': v['eigen']}}
+        return {'account': {'code': code, 'naam': naam or 'Speler', 'dier': dier, 'kleur': kleur, 'niv': niveau(v), 'look': look(v, dier), 'stap': dieptes.stap(v), 'diep': v['diep'], 'eigen': v['eigen']}}
     s = zoek_boot(d.get('code'), actie == 'join' and not d.get('streng'))
     if not s:
         raise Fout('Er is geen boot met deze code.' if actie == 'join' else 'De boot is opnieuw gestart.', terug=actie != 'join')
@@ -1520,7 +1543,7 @@ def verwerk(actie, d):
     if not secrets.compare_digest(p.token, str(d.get('token'))):
         raise Fout('Je speelt nu verder op een ander toestel.', weg=True)
     p.gezien, extra = time.time(), {}
-    if actie in ('thema', 'stijl', 'open', 'keus', 'duelklaar', 'karakter'):
+    if actie in ('thema', 'stijl', 'open', 'keus', 'duelklaar', 'karakter', 'duik', 'glans'):
         PROFIELEN[p.prof]['t'] = time.time()
     if actie == 'woord':
         extra['antwoord'] = s.woord(p, d.get('pad'))
@@ -1589,6 +1612,19 @@ def verwerk(actie, d):
             stappen(v, 3)
             extra['duel']['nieuw'] = [{'soort': 'opdracht', 'tekst': 'Je versloeg Rik', 'stappen': 3}, *geef_kist(v, pot, 'baas'), *vooruit(v)]
             bewaar_scores(p.prof)
+    elif actie == 'duik':                              # onderduiken naar het volgende pad: alles blijft, enkel de stappen beginnen opnieuw
+        v = PROFIELEN[p.prof]
+        if s.fase in ('spel', 'wijs', 'veiling') or not dieptes.mag_duiken(v):
+            raise Fout('Onderduiken kan nu nog niet.')
+        dieptes.duik(v)
+        p.voor, p.nieuw = v['schelpen'], []
+        bewaar_scores(p.prof)
+    elif actie == 'glans':                             # een gouden poppetje mag ook zijn gewone kleuren dragen
+        v, x = PROFIELEN[p.prof], d.get('dier')
+        if x not in v['goud']:
+            raise Fout('Dit poppetje is nog niet van goud.')
+        v['mat'] = [m for m in v['mat'] if m != x] + ([] if d.get('aan') is True else [x])
+        bewaar_scores(p.prof)
     elif actie == 'karakter':
         v = PROFIELEN[p.prof]
         if d.get('dier') not in keuze(v):
@@ -1762,7 +1798,7 @@ class Handler(BaseHTTPRequestHandler):
         if not b:
             return self.stuur(404, b'Niet gevonden', 'text/plain')
         with open(os.path.join(MAP, b[0]), 'rb') as f:
-            self.stuur(200, f.read(), b[1])
+            self.stuur(200, f.read().replace(b'"@DIEP@"', DIEPBYTES), b[1])
 
     def do_HEAD(self):                                 # controle door de webhost
         self.send_response(200 if self.path.split('?')[0] in BESTAND else 404)

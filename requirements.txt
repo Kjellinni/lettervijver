@@ -1,1 +1,1 @@
-# Lettervijver gebruikt geen extra pakketten
+psycopg[binary]==3.3.11

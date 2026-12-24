@@ -8,6 +8,15 @@ Nederlandstalig woordspel voor een groep. Spelers doen mee in hun browser, zonde
 3. Language: Python 3. Build command: `pip install -r requirements.txt`. Start command: `python server.py`
 4. Instance type: Free. Klik op Deploy.
 
+## Database (niet verplicht)
+Zonder database bewaart de server alles in `scores.json`. Op een gratis webhost verdwijnt dat bestand bij elke herstart. Met deze omgevingsvariabelen bewaart hij alles in Postgres, bijvoorbeeld bij Neon:
+
+- `DATABASE_URL`: de verbindingssleutel. Zet die nooit in deze repository.
+- `LV_BEHEER`: een zelfgekozen wachtwoord van minstens 12 tekens. Daarmee download je op `/beheer` een reservekopie.
+- `LV_SLEUTEL`: enkel nodig buiten Render. Hiermee zijn de profielcodes versleuteld. Op Render dient het nummer van de service als sleutel. Verhuis je, geef dan dat nummer mee, anders zijn de accounts niet meer te openen.
+
+De tabellen maakt de server zelf. Testen op een lege testdatabase: `TEST_DB=postgresql://... python test_opslag.py`
+
 ## Bronnen
 Woordenlijst: Stichting OpenTaal (https://www.opentaal.org), CC BY 3.0, gefilterd en zonder accenten.
 QR-code: qrcode-generator, Copyright (c) 2009 Kazuhiko Arase, MIT-licentie.

@@ -1,11 +1,12 @@
-"""Lettervijver Party: spelserver zonder extra pakketten (Python 3.8+).
+"""Lettervijver Party: spelserver (Python 3.8+). Enkel de online database vraagt een extra pakket.
 
 Start met:  python server.py        (kies zelf een poort met: python server.py 8080)
 De server bewaakt sessies, tijd, geldige woorden en scores. Browsers vragen elke seconde de stand op.
 """
-import base64, gzip, hashlib, hmac, json, math, os, random, re, secrets, socket, sys, threading, time, unicodedata, webbrowser, zlib
+import base64, gzip, hashlib, hmac, json, math, os, random, re, secrets, signal, socket, sys, threading, time, unicodedata, webbrowser, zlib
 from bisect import bisect_left
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
 
 MAP = os.path.dirname(os.path.abspath(__file__))
 BESTAND = {'/': ('index.html', 'text/html; charset=utf-8'), '/qrcode.js': ('qrcode.js', 'text/javascript; charset=utf-8')}
@@ -221,9 +222,13 @@ def laad_scores():
 
 
 PROFIELEN = laad_scores()
+OPSLAG = None                                          # online database, zie opslag.py. Zonder database werkt alles met scores.json
 
 
-def bewaar_scores():
+def bewaar_scores(*codes):
+    """codes: de profielen die veranderd zijn."""
+    if OPSLAG:
+        OPSLAG.bewaar(codes)
     try:
         with open(SCOREBESTAND + '.tmp', 'w', encoding='utf-8') as f:
             json.dump({c: v for c, v in PROFIELEN.items() if v['schelpen'] or v['rondes'] or v['dag']}, f, ensure_ascii=False)
@@ -481,21 +486,37 @@ def lees_pak(pak):
         return
     code, v = json.loads(bytes(x ^ y for x, y in zip(b[12:], hashlib.shake_256(SLEUTEL + b'pak' + b[:12]).digest(len(b) - 12))))
     if v is None:
-        GEWIST.add(code)
         if not s_alle(code):
-            PROFIELEN.pop(code, None)
+            wis_profiel(code)
+        GEWIST.add(code)
     else:
         neem_over(code, v)
 
 
+def wis_profiel(code):
+    """Weg uit het geheugen en uit de database."""
+    if OPSLAG and code not in GEWIST:
+        OPSLAG.wis(code)
+    GEWIST.add(code)
+    PROFIELEN.pop(code, None)
+
+
+def vergeet(code):                                     # stond in de database als gewist
+    if not s_alle(code):
+        PROFIELEN.pop(code, None)
+        GEWIST.add(code)
+
+
 def neem_over(code, v):
     oud = PROFIELEN.get(code)
-    if code not in GEWIST and (oud is None or (v.get('t', 0), (v.get('tel') or {}).get('rondes', 0)) > (oud['t'], teller(oud)['rondes'])):
+    if code not in GEWIST and not (OPSLAG and OPSLAG.is_gewist(code)) and (oud is None or (v.get('t', 0), (v.get('tel') or {}).get('rondes', 0)) > (oud['t'], teller(oud)['rondes'])):
         if oud is None:
             PROFIELEN[code] = vul_aan(v)
         else:                                          # zelfde object houden: lopende spelers verwijzen ernaar
             oud.clear()
             oud.update(vul_aan(v))
+        if OPSLAG:                                     # kwam het van een toestel, dan staat het voortaan ook in de database
+            OPSLAG.bewaar([code])
 
 
 def lees_kaart(kaart):
@@ -844,7 +865,7 @@ class Sessie:
             t['rondes'] += 1
             t['woorden'] += len(echt[p.id])
             t['langste'] = max(t['langste'], max(map(len, echt[p.id])))
-            won = len(actief) > 1 and top > 0 and (p.ronde == top or spel in ('gebied', 'estafette') and spel in prest.get(p.id, {}))
+            p.won = won = len(actief) > 1 and top > 0 and (p.ronde == top or spel in ('gebied', 'estafette') and spel in prest.get(p.id, {}))
             uniek = sum(tel[w] == 1 for w in echt[p.id]) if len(actief) > 1 else 0
             t['winst'] += won
             t['uniek'] += uniek
@@ -877,7 +898,8 @@ class Sessie:
         for p in actief:
             PROFIELEN[p.prof].update(naam=p.naam, dier=p.dier, kleur=p.kleur)
         if actief:
-            bewaar_scores()
+            bewaar_scores(*(p.prof for p in actief))
+        return {p.prof for p in actief if p.won}
 
     def geef_hint(self, p):
         """Na 15 seconden zonder nieuw woord: een zo kort mogelijk woord dat de speler nog niet heeft."""
@@ -1013,7 +1035,14 @@ class Sessie:
             p.alles += [w for w in p.woorden if w in self.oplos]
             p.uniek += sum(tel[w] == 1 and w in self.oplos for w in p.woorden)
         self.historie.append({PROFIELEN[p.prof]['id']: p.ronde for p in mee})
-        self.naar_ranglijst(mee, tot)
+        gewonnen = self.naar_ranglijst(mee, tot)
+        if OPSLAG and mee:
+            echt = {p.id: [w for w in p.woorden if w in self.oplos] for p in mee}
+            for p in mee:                              # ook wie niets vond, staat met een naam in de database
+                PROFIELEN[p.prof]['naam'] = PROFIELEN[p.prof]['naam'] or p.naam
+            OPSLAG.ronde({'boot': self.code, 'bootnaam': self.naam, 'nummer': self.ronde, 'spelvorm': spel, 'zijde': self.inst['bord'], 'rooster': ' '.join(self.bord),
+                          'minimum': self.inst['min'], 'duur': round(tot - self.start)},
+                         [(p.prof, p.ronde, len(echt[p.id]), max(echt[p.id], key=len, default=''), p.prof in gewonnen) for p in mee])
         for p in mee:
             oud, echt = self.wie.get(PROFIELEN[p.prof]['id'], {}), [w for w in p.woorden if w in self.oplos]
             self.wie[PROFIELEN[p.prof]['id']] = {'w': oud.get('w', 0) + len(echt), 'uq': oud.get('uq', 0) + sum(tel[w] == 1 for w in echt), 'lang': max([oud.get('lang', ''), *echt], key=len), 'naam': p.naam, 'dier': p.dier, 'kleur': p.kleur, 'niv': niveau(PROFIELEN[p.prof]), 'look': look(PROFIELEN[p.prof])}
@@ -1208,8 +1237,8 @@ def verwerk(actie, d):
                 del s.spelers[p.id]
             s.tik()
         pak = None
-        if PROFIELEN.pop(code, None):
-            GEWIST.add(code)
+        if code in PROFIELEN or OPSLAG and not OPSLAG.geladen:
+            wis_profiel(code)
             pak = maak_pak(code)                       # zegt andere toestellen dat dit account weg is
             bewaar_scores()
         return {'gewist': True, 'pak': pak}
@@ -1284,18 +1313,18 @@ def verwerk(actie, d):
         if d.get('thema') not in open_werelden(v):
             raise Fout('Deze wereld heb je nog niet vrijgespeeld.')
         v['thema'] = d['thema']
-        bewaar_scores()
+        bewaar_scores(p.prof)
     elif actie == 'stijl':
         zet_stijl(PROFIELEN[p.prof], d.get('wat'), d.get('waarde'))
-        bewaar_scores()
+        bewaar_scores(p.prof)
     elif actie == 'open':                              # een kist uit de galerij openen
         extra['open'] = open_kist(PROFIELEN[p.prof], d.get('nr'))
-        bewaar_scores()
+        bewaar_scores(p.prof)
     elif actie == 'keus':
         v, i = PROFIELEN[p.prof], d.get('i')
         if v['keus']['i'] is None and type(i) is int and i in aanbod(v):
             v['keus']['i'] = i
-            bewaar_scores()
+            bewaar_scores(p.prof)
     elif actie == 'duel':                              # eindbaas: een soloronde tegen Rik van 60 seconden
         v = PROFIELEN[p.prof]
         if s.fase != 'lobby' or v['baas'] >= len(DATA['baas']) or v['schelpen'] < DATA['baas'][v['baas']][0]:
@@ -1315,7 +1344,7 @@ def verwerk(actie, d):
             v['baas'] += 1
             stappen(v, 3)
             extra['duel']['nieuw'] = [{'soort': 'opdracht', 'tekst': 'Je versloeg Rik', 'stappen': 3}, *geef_kist(v, pot, 'baas'), *vooruit(v)]
-            bewaar_scores()
+            bewaar_scores(p.prof)
     elif actie == 'karakter':
         v = PROFIELEN[p.prof]
         if d.get('dier') not in keuze(v):
@@ -1323,7 +1352,7 @@ def verwerk(actie, d):
         v['eigen'].append(d['dier'])
         v['keuzes'] -= 1
         p.dier = v['dier'] = d['dier']
-        bewaar_scores()
+        bewaar_scores(p.prof)
     elif actie == 'stem':
         st = s.stem
         if st and not st['klaar'] and not s.onthult() and s.speelt(p) and d.get('spel') in st['keuze']:
@@ -1397,13 +1426,21 @@ def verwerk(actie, d):
     return {**extra, 'beeld': s.beeld(p, d.get('heb'), d.get('hebp'))}
 
 
+BEHEER, MIS = os.environ.get('LV_BEHEER', '').strip(), []      # wachtwoord voor de reservekopie, en foute pogingen
+if len(BEHEER) < 12:                                   # te kort is te makkelijk te raden: dan bestaat de pagina niet
+    BEHEER = ''
+BEHEERPAGINA = """<!DOCTYPE html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Lettervijver: reservekopie</title>
+<style>body{font:18px system-ui;max-width:26rem;margin:12vh auto;padding:0 1rem;background:#e4f5f2;color:#0c3338}input,button{font:inherit;width:100%;box-sizing:border-box;padding:.7rem;margin:.4rem 0;border-radius:12px;border:2px solid #0c3338}button{background:#0c3338;color:#fff}</style>
+<h1>Reservekopie</h1><p>Download alle accounts, rondes en scores naar je computer.</p><form method="post"><label>Beheerwachtwoord<input type="password" name="ww" required autocomplete="current-password"></label><button>Download reservekopie</button></form><p role="alert">{}</p></html>"""
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version, wbufsize, timeout, disable_nagle_algorithm = 'HTTP/1.1', -1, 60, True
 
     def log_message(self, *a):
         pass
 
-    def stuur(self, code, body, soort='application/json; charset=utf-8'):
+    def stuur(self, code, body, soort='application/json; charset=utf-8', extra=None):
         gz = len(body) > 600 and 'gzip' in self.headers.get('Accept-Encoding', '')      # scheelt veel dataverbruik op 4G
         if gz:
             body = gzip.compress(body, 1 if soort.startswith('application/json') else 6, mtime=0)
@@ -1413,13 +1450,47 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', soort)
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+
+    def beheer(self):
+        """Reservekopie downloaden, enkel met het beheerwachtwoord uit LV_BEHEER."""
+        global MIS
+        n = int(self.headers.get('Content-Length') or 0)
+        if not 0 <= n <= 1000:
+            self.close_connection = True
+            return self.stuur(413, b'Te groot', 'text/plain')
+        ww = (parse_qs(self.rfile.read(n).decode('utf-8', 'replace')).get('ww') or [''])[0].strip()
+        with SLOT:
+            MIS = [t for t in MIS if time.time() - t < 900]
+            vol = len(MIS) >= 10
+            ok = not vol and hmac.compare_digest(ww.encode(), BEHEER.encode())
+            if not ok and not vol:
+                MIS.append(time.time())
+        if not ok:
+            return self.pagina('Te veel pogingen. Wacht een kwartier.' if vol else 'Dit wachtwoord klopt niet.', 403)
+        if not OPSLAG:
+            return self.pagina('Er is geen database gekoppeld.', 503)
+        with SLOT:
+            lijst = sorted((cijfers(v) for v in PROFIELEN.values() if v['rondes']), key=lambda c: -c['score'])
+        try:
+            b = OPSLAG.kopie(lijst)
+        except Exception as e:
+            print('Reservekopie lukte niet:', type(e).__name__, flush=True)
+            return self.pagina('De database antwoordt nu niet. Probeer het over een paar minuten opnieuw.', 503)
+        self.stuur(200, b, 'application/zip', {'Content-Disposition': time.strftime('attachment; filename="lettervijver-%Y-%m-%d.zip"')})
+
+    def pagina(self, tekst='', code=200):
+        self.stuur(code, BEHEERPAGINA.replace('{}', tekst).encode(), 'text/html; charset=utf-8')
 
     def do_GET(self):
         global EXTERN
         if self.client_address[0] not in ('127.0.0.1', '::1', *IPS):
             EXTERN = True
+        if BEHEER and self.path.split('?')[0] == '/beheer':
+            return self.pagina()
         b = BESTAND.get(self.path.split('?')[0])
         if not b:
             return self.stuur(404, b'Niet gevonden', 'text/plain')
@@ -1432,6 +1503,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        if BEHEER and self.path == '/beheer':
+            return self.beheer()
         try:
             n = int(self.headers.get('Content-Length', 0))
             if not 0 <= n <= 16384:
@@ -1451,6 +1524,28 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads, request_queue_size, allow_reuse_address = True, 128, os.name != 'nt'
+
+
+def open_opslag():
+    """Koppelt de database als er een ingesteld is. Lukt dat niet, dan speelt het spel gewoon verder zonder."""
+    global OPSLAG
+    if not os.environ.get('DATABASE_URL', '').strip():
+        return
+    if not (os.environ.get('LV_SLEUTEL') or os.environ.get('RENDER_SERVICE_ID')):
+        return print('Database niet gekoppeld: stel eerst een vaste LV_SLEUTEL in.', flush=True)
+    try:
+        import opslag
+    except ImportError:
+        return print('Database niet gekoppeld: het pakket psycopg ontbreekt.', flush=True)
+    url = opslag.zoek_url(os.environ['DATABASE_URL'])
+    if not url:
+        return print('Database niet gekoppeld: DATABASE_URL begint niet met postgresql://', flush=True)
+    OPSLAG = opslag.Opslag(url, SLEUTEL, SLOT, PROFIELEN, neem_over, vergeet)
+    OPSLAG.begin()
+
+
+def stop(*_):
+    raise KeyboardInterrupt
 
 
 def adressen():
@@ -1486,7 +1581,11 @@ if __name__ == '__main__':
         print(f'\nLettervijver Party draait.\n  Op deze computer:      http://localhost:{POORT}\n  Voor andere toestellen: http://{IPS[0]}:{POORT}\n\nLaat dit venster open. Stoppen: Ctrl+C\n', flush=True)
     if not WEB and not os.environ.get('LV_GEEN_BROWSER'):
         threading.Timer(.5, webbrowser.open, [f'http://localhost:{POORT}']).start()
+    signal.signal(signal.SIGTERM, stop)                # zo sluit een webhost de server af
     try:
+        open_opslag()
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    if OPSLAG:
+        OPSLAG.sluit()

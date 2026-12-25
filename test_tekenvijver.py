@@ -214,6 +214,33 @@ assert gok(ik[0], 'olifant') is None and gok(ik[2], 'olifant') == 'goed' and sp.
 assert sp.punten[ik[0]['id']] == sp.punten[ik[1]['id']] == sp.punten[ik[2]['id']] == 12
 assert stand(ik[2])['schreef'] == ['S0', 'S1']
 
+# Niemand krijgt woorden van een ander, ook niet verstopt in wat de server stuurt. Enkel de tekenaar ziet zijn keuze.
+lijsten = [['walnoot', 'pepermolen', 'tuinslang'], ['zadel', 'kapstok', 'wieldop'], ['draaideur', 'zeepbel', 'nietmachine'], []]
+alles = {w for x in lijsten for w in x}
+s, ik, sp = potboot(3, lijsten, tv=True)
+
+
+def ziet(i, mag):
+    alle_antwoorden = json.dumps([S.verwerk('teken_open', i), stand(i, vanaf=0), S.verwerk('stand', i), S.verwerk('teken_galerij', i)])
+    assert {w for w in alles if w in alle_antwoorden} <= set(mag), (i['id'], mag)
+
+
+for i, x in zip(ik, lijsten):
+    ziet(i, x)
+S.verwerk('teken_teken', ik[0])
+while sp.fase != 'einde':
+    t, raders = rol(s, ik)
+    for i in ik:
+        ziet(i, sp.keuze if i is t else [])
+    S.verwerk('teken_kies', {**t, 'i': 0, 'nr': sp.nr})
+    for i in ik:
+        weet = i is t or not s.spelers[i['id']].kijker and s.spelers[i['id']].prof in sp.schrijvers
+        ziet(i, [sp.woord] if weet else [])
+    S.verwerk('teken_verder', {**ik[0], 'nr': sp.nr})
+    for i in ik:
+        ziet(i, [sp.woord])                            # na de tekening mag iedereen het weten
+    S.verwerk('teken_verder', {**ik[0], 'nr': sp.nr})
+
 # Hele spellen: elk woord kan door iemand geraden worden, en een woord komt nooit twee keer
 random.seed(4)
 for ronde in range(150):

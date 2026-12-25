@@ -1305,7 +1305,7 @@ class Sessie:
         for i, x in enumerate(lijst):
             if len(x) < 3 and (x[0] in self.uitslag['topvis'] or x[0] in self.uitslag['langst']):
                 self.uitslag['gew'][i] = max(self.uitslag['gew'][i], 4.5 if x[0] in self.uitslag['topvis'] else 2.6)
-        self.onthul, self.per = time.time() + 1.5, TEMPO[self.inst['tempo']]
+        self.onthul, self.per = time.time() + 4.5, TEMPO[self.inst['tempo']]      # eerst staan de aantallen woorden even stil
         self.fase = 'einde' if self.ronde >= self.inst['rondes'] else 'uitslag'
         if self.fase == 'einde':
             self.uitslag['prijzen'] = self.prijzen(mee)

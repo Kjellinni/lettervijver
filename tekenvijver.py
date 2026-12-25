@@ -74,7 +74,7 @@ class Spel:
         self.punten, self.getekend, self.geraden = {}, {}, {}
         self.nr, self.tekenaar, self.woord, self.keuze, self.niv = 0, None, '', [], 0
         self.ops, self.getallen, self.inkt, self.inkt_t = [], 0, INKT, 0
-        self.goed, self.gokt = {}, {}
+        self.goed, self.gokt, self.vorig = {}, {}, ''      # vorig: het woord van de vorige tekening
         self.eind, self.start, self.open, self.winst, self.reden = 0, 0, [], {}, ''
         self.schrijvers, self.uit_pot = {}, False      # wie het woord van nu bedacht: profiel en naam
         self.galerij, self.harten, self.id = [], {}, secrets.token_hex(4)
@@ -195,7 +195,7 @@ class Spel:
 
     def klaar(self, reden=''):
         """Einde van een tekening: punten voor de tekenaar en het blad in de galerij."""
-        self.reden, over = reden, self.inkt_nu()
+        self.reden, over, self.vorig = reden, self.inkt_nu(), self.toonwoord()
         if self.goed and self.tekenaar in self.boot.spelers:
             kon = max(len(self.goed), len(self.raders()))
             deel = len(self.goed) / kon
@@ -345,6 +345,8 @@ class Spel:
             uit.update(pot=len(self.pot), mijn=[e['w'].split('|')[0] for e in self.pot if e['wie'] == p.prof and not p.kijker], af=list(self.af), max=MAX_POT, doel=self.doel())
         if self.fase in ('kies', 'teken', 'toon'):
             uit['tekenaar'] = self.tekenaar
+        if self.fase == 'kies':
+            uit['vorig'] = self.vorig
         if self.fase == 'kies' and tekent:
             uit['keuze'] = [w.split('|')[0] for w in self.keuze]
             uit['waarde'] = [WAARDE[0 if self.inst['niveau'] else i] for i in range(len(self.keuze))]

@@ -37,6 +37,8 @@ header{display:flex;align-items:center;gap:8px}header h1{flex:1;white-space:nowr
 #spel.zonder .bladw{aspect-ratio:auto}#spel.zonder #blad{display:none}#spel.zonder .over{position:static;min-height:200px}
 .wk{display:grid;gap:8px;width:min(100%,340px)}.wk button{min-height:62px;font:400 28px/1 "Caveat Brush",Nunito,system-ui,sans-serif;background:var(--blad);color:var(--inkt);display:flex;justify-content:space-between;align-items:center;gap:10px}.wk small{font:800 14px Nunito,sans-serif;background:var(--zon);border-radius:8px;padding:3px 8px;white-space:nowrap}
 #gf{display:flex;gap:8px}#gf input{flex:1}#gf button{background:var(--schuim);color:var(--inkt);min-height:54px}
+#was{position:absolute;left:0;right:0;bottom:0;padding:8px 14px 12px;text-align:center;background:var(--zon);color:var(--inkt);border-radius:0 0 12px 22px;animation:op .35s}#was b{display:block;font:400 clamp(38px,5vw,72px)/1.05 "Caveat Brush",Nunito,system-ui,sans-serif;overflow-wrap:anywhere}
+@keyframes op{from{transform:translateY(14px);opacity:0}}
 #gm{min-height:26px;text-align:center}#gm.goed{color:var(--schuim)}#gm.bijna{color:var(--zon)}
 #pot{height:24px;border-radius:12px;background:#0a1e30;position:relative;overflow:hidden}#pot i{position:absolute;inset:0;transform-origin:0 0;background:linear-gradient(90deg,#3d8fd6,#7c5cff)}#pot.op i{background:var(--koraal)}#pot span{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;color:#fff;text-shadow:0 1px 2px #000}
 #kleuren{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}#kleuren button{padding:0;min-height:40px;border-radius:12px;border:3px solid #fff0;background:var(--c);box-shadow:inset 0 0 0 1px #ffffff40}#kleuren [aria-pressed=true]{border-color:var(--zon);box-shadow:inset 0 0 0 2px var(--diep)}#kleuren .gom{color:var(--inkt);font-size:14px}
@@ -88,7 +90,7 @@ dialog#md{border:0;padding:18px;border-radius:26px;background:var(--diep);color:
 <section id="spel" hidden>
  <div id="kop"><div class="mask" id="mask"></div><div id="klok" role="timer"><svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle cx="30" cy="30" r="25" pathLength="100" stroke-dasharray="100"/></svg><span id="kt"></span></div></div>
  <div id="hoofd"><form id="gf"><input id="gi" maxlength="40" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Wat is het?" aria-label="Jouw gok"><button>Raad</button></form><p id="gm" role="status"></p>
-  <div class="bladw"><canvas id="blad"></canvas><div class="over" id="over"></div></div></div>
+  <div class="bladw"><canvas id="blad"></canvas><div class="over" id="over"></div><div id="was" hidden></div></div></div>
  <div id="zij"><div id="tools"><div id="pot"><i></i><span>Inkt</span></div><div id="kleuren" role="group" aria-label="Kleur"></div><div id="maten" role="group" aria-label="Dikte en acties"></div></div>
   <button id="toonb" class="lijn"></button><ul class="sp" id="ssp"></ul><div class="rij" id="hostk"><button id="sla" class="lijn">Tekening overslaan</button><button id="stop" class="lijn">Spel stoppen</button></div></div>
 </section>

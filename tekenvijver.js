@@ -227,6 +227,7 @@ $('paf').onclick = async () => {
 $('pgo').onclick = () => { toon([392, 523, 659]); doe('teken') };
 
 // ---- Tijdens een tekening ----
+let getoond = '';
 function spel() {
   const b = B, ikT = b.tekenaar === b.ik, t = wie(b.tekenaar), naam = esc(t?.naam || 'Iemand'), s = $('spel'), goed = b.stand.find(x => x[0] === b.ik)?.[3];
   s.classList.toggle('pen', ikT && b.fase === 'teken'); s.classList.toggle('tv', !b.speelt); s.classList.toggle('toon', b.fase === 'toon'); s.classList.toggle('zonder', b.fase === 'teken' && !ziet());
@@ -240,10 +241,16 @@ function spel() {
   if (b.fase === 'kies') o = ikT ? `<span class="groot">Jij tekent!</span><p>${b.potleeg ? 'De pot is leeg. Deze woorden komen van het spel.' : b.keuze?.length === 1 ? 'Dit is je woord' : 'Kies je woord'}</p><div class="wk">${(b.keuze || []).map((w, i) => `<button data-i="${i}">${esc(w)}${b.uitpot ? '' : `<small>${b.waarde[i] > 1 ? `punten ×${String(b.waarde[i]).replace('.', ',')}` : 'punten ×1'}</small>`}</button>`).join('')}</div>` : `${poppetje(t)}<span class="groot">${naam} tekent</span><p>en kiest nu een woord</p>`;
   else if (b.fase === 'toon') o = '';
   else if (!ziet()) o = goed ? `<span class="groot">Juist!</span><p>Kijk op het grote scherm hoe de anderen het doen.</p>` : `${poppetje(t)}<span class="groot">Kijk naar het grote scherm</span><p>${naam} tekent${kijktToe ? ' jouw woord' : ''}.${kijktToe ? '' : ' Typ hierboven wat je ziet.'}</p>`;
-  zet('over', o); $('over').hidden = !o;
+  if (b.fase === 'kies') $('gm').textContent = '';
+  if (b.fase === 'kies' && b.vorig) o += `<p>Het vorige woord was <b>${esc(b.vorig)}</b></p>`;
+  zet('over', o); $('over').hidden = !o; $('was').hidden = !(b.fase === 'toon' && b.woord);
+  if (b.fase === 'toon') {
+    zet('was', `Het woord was<b>${esc(b.woord || '')}</b>`);
+    if (getoond !== b.spel + b.nr) { getoond = b.spel + b.nr; $('gi').blur(); scrollTo(0, 0) }      // ook wie nog aan het typen was, ziet het woord
+  }
   if (b.fase === 'toon') {
     const n = b.stand.filter(x => x[3]).length; $('gm').hidden = false; $('gm').className = 'goed';
-    $('gm').textContent = b.woord ? `Het was: ${b.woord}${b.schreef?.length ? `, bedacht door ${b.schreef.join(' en ')}` : ''}. ${{ iedereen: 'Iedereen vond het!', over: 'De host sloeg de tekening over.', weg: `${t?.naam || 'De tekenaar'} is van boord.` }[b.reden] || (n ? `${n} ${n === 1 ? 'speler vond' : 'spelers vonden'} het.` : 'Niemand vond het.')}` : b.reden === 'weg' ? 'De tekenaar is van boord. We gaan verder.' : 'De tekening is overgeslagen.';
+    $('gm').textContent = b.woord ? `${b.schreef?.length ? `Bedacht door ${b.schreef.join(' en ')}. ` : ''}${{ iedereen: 'Iedereen vond het!', over: 'De host sloeg de tekening over.', weg: `${t?.naam || 'De tekenaar'} is van boord.` }[b.reden] || (n ? `${n} ${n === 1 ? 'speler vond' : 'spelers vonden'} het.` : 'Niemand vond het.')}` : b.reden === 'weg' ? 'De tekenaar is van boord. We gaan verder.' : 'De tekening is overgeslagen.';
   }
   zet('ssp', rijen({ nu: 1, plus: b.fase === 'toon', max: b.speelt ? 100 : 9 }));
   $('hostk').hidden = !mag(); $('sla').textContent = b.fase === 'toon' ? 'Meteen verder' : 'Tekening overslaan';

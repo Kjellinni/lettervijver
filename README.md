@@ -23,6 +23,7 @@ De server staat in `tekenvijver.py`, de pagina in `tekenvijver.html` en `tekenvi
 
 ## Van spel wisselen
 In Tekenvijver staat naast die knop ook een menu: uitnodigen, naam en dier, spelers beheren, uitleg, terug naar de lobby en verlaten.
+Op het grote scherm staat de QR-code altijd in een hoek (`hoekqr.js`), behalve als de lobby hem al groot toont.
 De knop Spellen opent de Spelletjeskast (`wissel.js`). Kiest de host een ander spel, dan vaart de hele boot mee: zelfde code, namen en host.
 Stille Waters draait op een eigen server. `overstap.py` regelt de overgang: de twee servers spreken af via `POST /api/overstap`, en elke gsm krijgt een eigen link. `STILLE_WATERS_URL` is enkel nodig om te testen met een ander adres.
 

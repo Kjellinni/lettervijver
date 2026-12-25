@@ -74,7 +74,7 @@ class Spel:
         self.punten, self.getekend, self.geraden = {}, {}, {}
         self.nr, self.tekenaar, self.woord, self.keuze, self.niv = 0, None, '', [], 0
         self.ops, self.getallen, self.inkt, self.inkt_t = [], 0, INKT, 0
-        self.goed, self.wolk, self.wnr, self.gokt = {}, [], 0, {}
+        self.goed, self.gokt = {}, {}
         self.eind, self.start, self.open, self.winst, self.reden = 0, 0, [], {}, ''
         self.schrijvers, self.uit_pot = {}, False      # wie het woord van nu bedacht: profiel en naam
         self.galerij, self.harten, self.id = [], {}, secrets.token_hex(4)
@@ -169,7 +169,7 @@ class Spel:
         self.keuze = self.uit_de_pot() if self.inst['niveau'] == 2 else []
         self.uit_pot = bool(self.keuze)                # is de pot leeg, dan springt het spel bij
         self.keuze = self.keuze or [self.trek(0 if self.inst['niveau'] else n) for n in range(3)]
-        self.woord, self.ops, self.getallen, self.goed, self.wolk, self.winst, self.open = '', [], 0, {}, [], {}, []
+        self.woord, self.ops, self.getallen, self.goed, self.winst, self.open = '', [], 0, {}, {}, []
         self.fase, self.eind = 'kies', time.time() + KIES_TIJD
 
     def trek(self, n):
@@ -280,11 +280,8 @@ class Spel:
             self.tik()
             return 'goed'
         if bijna(g, juist):
-            return 'bijna'                             # enkel voor de speler zelf: anders verklapt het scherm het woord
-        if not S.GROF.search(g) and not any(w in g for w in juist):
-            self.wnr += 1
-            self.wolk = [*self.wolk[-11:], [self.wnr, p.id, tekst]]
-        return 'fout'
+            return 'bijna'
+        return 'fout'                                  # een gok is geheim: enkel wie hem typte, krijgt dit antwoord
 
     # ---- Tekenen ----
     def inkt_nu(self):
@@ -357,7 +354,7 @@ class Spel:
             eigen = p.prof in self.schrijvers and not tekent and b.speelt(p)
             weet = tekent or eigen or p.id in self.goed or self.fase == 'toon'
             uit['eigen'] = eigen
-            uit.update(niv=self.niv, tijd=self.inst['tijd'], wolk=self.wolk, woord=w if weet else None,
+            uit.update(niv=self.niv, tijd=self.inst['tijd'], woord=w if weet else None,
                        masker=[c if not c.isalpha() or weet or i in self.open else None for i, c in enumerate(w)], inkt=round(self.inkt_nu()), n=len(self.ops))
             van = d.get('vanaf')                       # enkel wie de tekening toont, vraagt ze op
             if type(van) is int:

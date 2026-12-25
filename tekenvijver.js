@@ -245,7 +245,6 @@ function spel() {
     const n = b.stand.filter(x => x[3]).length; $('gm').hidden = false; $('gm').className = 'goed';
     $('gm').textContent = b.woord ? `Het was: ${b.woord}${b.schreef?.length ? `, bedacht door ${b.schreef.join(' en ')}` : ''}. ${{ iedereen: 'Iedereen vond het!', over: 'De host sloeg de tekening over.', weg: `${t?.naam || 'De tekenaar'} is van boord.` }[b.reden] || (n ? `${n} ${n === 1 ? 'speler vond' : 'spelers vonden'} het.` : 'Niemand vond het.')}` : b.reden === 'weg' ? 'De tekenaar is van boord. We gaan verder.' : 'De tekening is overgeslagen.';
   }
-  zet('wolk', b.fase === 'teken' ? (b.wolk || []).slice(b.speelt ? -4 : -7).map(w => `<li><b>${esc(wie(w[1])?.naam || '')}</b> ${esc(w[2])}</li>`).join('') : '');
   zet('ssp', rijen({ nu: 1, plus: b.fase === 'toon', max: b.speelt ? 100 : 9 }));
   $('hostk').hidden = !mag(); $('sla').textContent = b.fase === 'toon' ? 'Meteen verder' : 'Tekening overslaan';
   schaal();

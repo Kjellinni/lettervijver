@@ -98,9 +98,11 @@ print('ok  geheim woord en hints')
 s, ik, sp, t, (a, b) = begin(i=1)
 sp.woord = 'Eiffeltoren|toren van Parijs'
 assert gok(t, 'eiffeltoren') is None
-assert gok(a, 'kerk') == 'fout' and sp.wolk[-1][2] == 'kerk'
-assert gok(a, 'eifeltoren') == 'bijna' and gok(a, 'eiffeltorens') == 'bijna' and len(sp.wolk) == 1
-assert gok(a, 'ik denk eiffeltoren') == 'fout' and len(sp.wolk) == 1 and gok(a, 'kut') == 'fout' and len(sp.wolk) == 1
+assert gok(a, 'kerkhof') == 'fout'
+for i in ik:                                           # niemand ziet wat een ander typt
+    assert 'kerkhof' not in json.dumps(S.verwerk('teken_stand', {**i, 'vanaf': 0}))
+assert gok(a, 'eifeltoren') == 'bijna' and gok(a, 'eiffeltorens') == 'bijna'
+assert gok(a, 'ik denk eiffeltoren') == 'fout' and gok(a, 'kut') == 'fout'
 assert S.verwerk('teken_gok', {**a, 'tekst': 'x'})['gok'] == 'traag'
 assert gok(a, ' De  EIFFEL toren ') == 'goed' and gok(a, 'eiffeltoren') is None
 stap(ik, 30)

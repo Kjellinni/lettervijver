@@ -251,6 +251,7 @@ class Spel:
         uit = {'aan': True, 'vaart': S.overstap.beeld(b, p), 'fase': self.fase, 'ik': p.id, 'host': b.host, 'baas': p.id == b.host, 'speelt': b.speelt(p), 'kijkt': p.kijker, 'beheer': p.beheer, 'code': b.code, 'boot': b.naam,
                'inst': {**self.inst, 'mee': b.inst['mee']}, 'spel': self.id, 'nr': self.nr, 'nog': self.nog() if self.fase != 'lobby' else 0, 'over': max(0, self.eind - nu), 'merk': merk,
                'groot': any(b.actief(q) and not b.speelt(q) for q in b.spelers.values()),
+               'slot': b.op_slot, 'ban': [x[:2] for x in b.ban] if p.id == b.host or p.beheer else [],
                'stand': [[q.id, self.punten.get(q.id, 0), b.actief(q), self.goed.get(q.id, 0), self.winst.get(q.id, 0)] for q in b.spelers.values() if not q.kijker]}
         if d.get('merk') != merk:
             uit['spelers'] = lijst

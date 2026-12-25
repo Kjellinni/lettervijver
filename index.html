@@ -1304,9 +1304,9 @@ function sfeer(){const d=new Date,q=(d.getMonth()+1)*100+d.getDate(),k=q===1231|
   griezel:val(8,blad(['#d9622b','#e8a32c']))+`<svg class="pop10" viewBox="0 0 120 110"><ellipse cx="60" cy="66" rx="52" ry="40" fill="#f08a24" stroke="#9c4a08" stroke-width="4"/><path d="M60 26V10" stroke="#1f7044" stroke-width="9" stroke-linecap="round"/><path d="M34 54l10 12H26zM86 54l8 12H76zM30 80q30 22 60 0l-10 2-8 6-8-6-8 6-8-6z" fill="#3a1a00"/></svg>`}[k]||''}
 sfeer();setInterval(sfeer,600000);
 // Wie aan boord is, opent hetzelfde aanbod in een venster. De host neemt daarmee de hele boot mee.
-Spellen.start({stand:()=>S&&mij()&&({vaart:S.vaart,spel:'lettervijver',boot:S.boot,host:S.spelers.find(p=>p.id===S.host)?.naam,baas:!!baas9(),ikhost:isHost(),loopt:['spel','wijs','veiling'].includes(S.fase)||!!S.onthul}),
+Spellen.start({stand:()=>S&&mij()&&({vaart:S.vaart,spel:'lettervijver',boot:S.boot,host:S.spelers.find(p=>p.id===S.host)?.naam,baas:!!baas9(),ikhost:isHost(),alleen:S.spelers.length<2,loopt:['spel','wijs','veiling'].includes(S.fase)||!!S.onthul}),
  async wissel(spel,stop){try{const j=await api('wissel',{spel,stop});if(j.wacht)return void await stuur('stand');location.replace(j.naar+'?s='+ik.code)}catch(e){return e.spel?e.message:'Geen verbinding. Probeer het zo nog eens.'}},
- async weg(){await api('weg').catch(()=>{});ik=null;mem.set('lv-ik',null);location.replace('/')}});
+ async weg(naar='/'){await api('weg').catch(()=>{});ik=null;mem.set('lv-ik',null);location.replace(naar)}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-spellen]')&&S&&mij()){toon([523]);Spellen.open()}});
 // Startpagina: kies een spel. Tekenvijver heeft een eigen pagina, Stille Waters staat op een eigen server.
 function kast(aan){document.body.classList.toggle('inkast',aan);$('kast').hidden=!aan;document.querySelector('header h1').textContent=aan?'Spelletjeskast':'Lettervijver';document.title=aan?'Spelletjeskast':'Lettervijver Party'}

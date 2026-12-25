@@ -76,7 +76,7 @@ let slot = null; async function wakker() { if (!ik || document.hidden || slot) r
 // ---- Aan boord ----
 const rekening = () => { try { const l = JSON.parse(lok.get('lv-accounts')); const a = (Array.isArray(l) ? l : []).filter(x => x?.code).sort((x, y) => y.t - x.t)[0]; if (a) return a } catch { } const c = lok.get('lv-prof'); return c ? { code: c, naam: lok.get('lv-naam') || 'Speler', dier: lok.get('lv-dier') || 'eend', kleur: 0, kaart: lok.get('lv-kaart') } : null };
 let mijnDier = 'eend', anders = false;
-function naarJoin(fout = '') { clearTimeout(wk); ik = B = null; ses.set('lv-ik', null); scherm('join'); $('jfout').textContent = fout; joinBeeld() }
+function naarJoin(fout = '') { if ($('md').open) $('md').close(); clearTimeout(wk); ik = B = null; ses.set('lv-ik', null); scherm('join'); $('jfout').textContent = fout; joinBeeld() }
 function joinBeeld() {
   const a = anders ? null : rekening(); $('jnw').hidden = !!a;
   zet('jbek', a ? `<div class="rij">${poppetje(a)}<h3 style="flex:1">Je speelt als ${esc(a.naam)}</h3><button type="button" class="lijn" id="jan">Iemand anders</button></div>` : '');
@@ -102,14 +102,49 @@ $('jtv').onclick = () => aanBoord(true, !$('jcode').value.trim());
 
 // ---- Schermen ----
 let nuS = '';
-function scherm(s) { if (nuS !== s) { nuS = s; for (const x of ['join', 'wacht', 'lobby', 'spel', 'einde']) $(x).hidden = x !== s; scrollTo(0, 0) } $('spelk').hidden = s === 'join' || s === 'wacht'; document.body.classList.toggle('pennen', s === 'spel' && B?.tekenaar === B?.ik) }
+function scherm(s) { if (nuS !== s) { nuS = s; for (const x of ['join', 'wacht', 'lobby', 'spel', 'einde']) $(x).hidden = x !== s; scrollTo(0, 0) } $('spelk').hidden = $('menuk').hidden = s === 'join' || s === 'wacht'; document.body.classList.toggle('pennen', s === 'spel' && B?.tekenaar === B?.ik) }
 const naarLetters = () => location.replace('/?s=' + ik.code);
 $('wga').onclick = naarLetters; $('spelk').onclick = () => { toon([523]); Spellen.open() };
 Spellen.start({
-  stand: () => B && ({ vaart: B.vaart, spel: 'tekenvijver', boot: B.boot, host: wie(B.host)?.naam, baas: mag(), ikhost: B.baas, loopt: ['kies', 'teken', 'toon'].includes(B.fase) }),
+  stand: () => B && ({ vaart: B.vaart, spel: 'tekenvijver', boot: B.boot, host: wie(B.host)?.naam, baas: mag(), ikhost: B.baas, alleen: B.stand?.filter(s => s[0] !== B.ik).length === 0, loopt: ['kies', 'teken', 'toon'].includes(B.fase) }),
   async wissel(spel, stop) { try { const j = await api('wissel', { spel, stop }); if (j.wacht) return void await doe('stand'); location.replace(j.naar + '?s=' + ik.code) } catch (e) { return e.spel ? e.message : 'Geen verbinding. Probeer het zo nog eens.' } },
-  async weg() { await api('weg').catch(() => { }); ik = null; ses.set('lv-ik', null); location.replace('/') }
+  weg: verlaat
 });
+async function verlaat(naar = '/') { await api('weg').catch(() => { }); ik = null; ses.set('lv-ik', null); location.replace(naar) }
+
+// ---- Menu: wat in Lettervijver onder Meer staat, ook hier ----
+let blz = '', zeker = '', qrU = '';
+const bezigNu = () => ['kies', 'teken', 'toon'].includes(B.fase), knopM = (k, t, c = '') => `<button type="button" data-m="${k}" class="${c}">${t}</button>`;
+const MENU = {
+  '': ['Menu', () => `<div class="mk">${knopM('nodig', 'Uitnodigen')}${B.kijkt ? '' : knopM('naam', 'Naam en dier')}${mag() ? knopM('spelers', 'Spelers beheren') : ''}${knopM('uitleg', 'Zo werkt het')}${knopM('spellen', 'Alle spellen')}${mag() && B.fase !== 'lobby' ? zeker === 'lobby' ? `<div class="br9"><span class="nm">Het spel stopt voor iedereen.</span>${knopM('lobbyja', 'Ja, stoppen', 'ja')}${knopM('nee', 'Nee')}</div>` : knopM('lobby', 'Terug naar de lobby') : ''}${zeker === 'weg' ? `<div class="br9"><span class="nm">${B.baas ? 'Jij gaat van boord, en iemand anders wordt host.' : 'Jij gaat van boord. De anderen spelen verder.'}</span>${knopM('wegja', 'Ja, verlaten', 'ja')}${knopM('nee', 'Nee')}</div>` : knopM('weg', 'Spel verlaten', 'rood')}</div>`],
+  nodig: ['Uitnodigen', () => `<div id="mqr">${$('qr').innerHTML}</div><p class="mid"><b class="hw" style="font-size:44px;letter-spacing:.12em">${B.code}</b><br>${esc($('lurl').textContent)}</p><div class="mk">${knopM('kopie', 'Kopieer link')}<a href="https://wa.me/?text=${encodeURIComponent('Teken mee in Tekenvijver: ' + qrU)}" target="_blank" rel="noopener">Deel via WhatsApp</a></div>`],
+  naam: ['Naam en dier', () => { const p = wie(B.ik) || {}, eigen = (lok.get('lv-eigen') || '').split(',').filter(Boolean); return `<label for="mnaam">Jouw naam</label><input id="mnaam" maxlength="16" autocomplete="off" value="${esc(p.naam || '')}"><div class="dieren">${['eend', 'kikker', 'vis', 'slak', 'schildpad', 'zwaan', ...eigen].map(d => `<button type="button" data-dier="${esc(d)}" aria-label="${esc(d)}" aria-pressed="${d === p.dier}">${poppetje({ dier: d, kleur: p.kleur || 0 })}</button>`).join('')}</div>${knopM('naamok', 'Bewaren', 'main')}` }],
+  spelers: ['Spelers', () => `${B.stand.filter(s => s[0] !== B.ik && wie(s[0])).map(s => { const p = wie(s[0]); return `<div class="br9">${poppetje(p)}<span class="nm">${zeker === p.id ? `${esc(p.naam)} van boord zetten?` : `${esc(p.naam)}<span class="t">${p.id === B.host ? 'host' : s[2] ? 'aan boord' : 'niet verbonden'}</span>`}</span>${zeker === p.id ? `<button type="button" class="ja" data-eruit="${p.id}">Ja, eruit</button>${knopM('nee', 'Nee')}` : `${B.baas && s[2] ? `<button type="button" data-host="${p.id}">Maak host</button>` : ''}${p.id === B.host && s[2] ? '' : `<button type="button" data-zeker="${p.id}">Eruit</button>`}`}</div>` }).join('') || '<p class="zeg">Er is nog niemand anders aan boord.</p>'}${B.ban.length ? `<h3>Van boord gezet</h3>${B.ban.map(([n, x]) => `<div class="br9"><span class="nm">${esc(x)}</span><button type="button" data-toe="${n}">Weer toelaten</button></div>`).join('')}` : ''}<div class="mk">${knopM('slot', B.slot ? 'Slot openen: iedereen mag weer binnen' : 'Op slot doen: niemand nieuw erbij')}</div>`],
+  uitleg: ['Zo werkt het', () => $('lspel').querySelector('ol').outerHTML]
+};
+function menu() {
+  if (!$('md').open || !B?.aan) return; if (blz === 'spelers' && !mag()) blz = '';
+  $('mterug').hidden = !blz; $('mdt').textContent = MENU[blz][0]; if (blz !== 'naam' || !$('mnaam')) zet('mdi', MENU[blz][1]());
+}
+const naarBlz = b => { blz = b; zeker = ''; $('mdi').dataset.h = ''; $('mdi').innerHTML = ''; menu(); $('md').scrollTop = 0 };
+async function beheer(actie, d) { try { await api(actie, d); await doe('stand', { merk: 0 }) } catch (e) { if (e.weg || e.terug) return; meldM(e.spel ? e.message : 'Geen verbinding. Probeer het zo nog eens.') } zeker = ''; menu() }
+const meldM = t => { $('md').close(); meld(t) };
+$('menuk').onclick = async () => { toon([523]); $('md').showModal(); naarBlz(''); await maakQr() };
+$('md').onclick = async e => {
+  const b = e.target.closest('button'); if (e.target === $('md')) return $('md').close(); if (!b) return; const x = b.dataset;
+  if (x.dier) { mijnDier = x.dier; $$('#mdi [data-dier]').forEach(k => k.setAttribute('aria-pressed', k === b)); return }
+  if (x.zeker) { zeker = x.zeker; return menu() } if (x.eruit) return beheer('verwijder', { wie: x.eruit }); if (x.host) return beheer('geefhost', { wie: x.host }); if (x.toe) return beheer('toelaten', { wie: x.toe });
+  const k = x.m; if (k == null) return;
+  if (k in MENU) { if (k === 'naam') mijnDier = wie(B.ik)?.dier || mijnDier; return naarBlz(k) }
+  if (k === 'dicht') return $('md').close(); if (k === 'nee') { zeker = ''; return menu() }
+  if (k === 'spellen') { $('md').close(); return Spellen.open() }
+  if (k === 'weg' || k === 'lobby' && bezigNu()) { zeker = k; return menu() }
+  if (k === 'lobby' || k === 'lobbyja') { $('md').close(); if (bezigNu()) await doe('stop'); return doe('lobby') }
+  if (k === 'wegja') { b.disabled = true; return verlaat() }
+  if (k === 'slot') return beheer('slot', { aan: !B.slot });
+  if (k === 'kopie') { let ok = true; try { await navigator.clipboard.writeText(qrU) } catch { ok = false } b.textContent = ok ? 'Gekopieerd' : 'Kopiëren lukt hier niet. Typ het adres over.'; return }
+  if (k === 'naamok') { const naam = $('mnaam').value.trim(); if (!naam) return $('mnaam').focus(); lok.set('lv-naam', naam); lok.set('lv-dier', mijnDier); await beheer('ik', { naam, dier: mijnDier }); $('md').close() }
+};
 let vorig = '';
 function toonBeeld(b) {
   if (!b.aan) {
@@ -123,7 +158,7 @@ function toonBeeld(b) {
   if (b.fase === 'teken' && b.tekenaar === b.ik) penStand(b);
   geluiden(was, b);
   if (b.fase === 'lobby') { scherm('lobby'); lobby() } else if (b.fase === 'einde') { scherm('einde'); einde() } else { scherm('spel'); spel() }
-  Spellen.ververs();
+  Spellen.ververs(); menu();
 }
 function geluiden(was, b) {
   if (!was?.aan) return; const ikT = b.tekenaar === b.ik;
@@ -141,7 +176,7 @@ async function maakQr() {
   if (adres === B.code) return; adres = B.code;
   let basis = location.origin;
   if (/^(localhost|127\.|\[::1\])/.test(location.host)) try { const w = await api('wacht', { code: ik.code }); if (w.ips?.length) basis = `http://${w.ips[0]}:${w.poort}` } catch { }
-  const u = `${basis}/tekenvijver?s=${ik.code}`, q = qrcode(0, 'M'); q.addData(u); q.make(); $('qr').innerHTML = q.createSvgTag({ scalable: true, margin: 2 }); $('lurl').textContent = u.replace(/^https?:\/\//, '')
+  const u = `${basis}/tekenvijver?s=${ik.code}`, q = qrcode(0, 'M'); qrU = u; q.addData(u); q.make(); $('qr').innerHTML = q.createSvgTag({ scalable: true, margin: 2 }); $('lurl').textContent = u.replace(/^https?:\/\//, '')
 }
 const KEUS = [['lengte', 'Hoe lang?', [[1, 'Iedereen tekent 1 keer'], [2, '2 keer'], [0, '6 tekeningen']]], ['tijd', 'Tijd per tekening', [[60, '60 s'], [90, '90 s'], [120, '120 s']]], ['niveau', 'Woorden', [[0, 'Van makkelijk tot moeilijk'], [1, 'Enkel makkelijk']]], ['mee', 'Host speelt mee', [[true, 'Ja'], [false, 'Nee, dit is het grote scherm']]]];
 const mag = () => B.baas || B.beheer;

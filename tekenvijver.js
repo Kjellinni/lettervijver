@@ -97,6 +97,7 @@ async function aanBoord(kijker, nieuw) {
   $$('#jf button').forEach(b => b.disabled = false);
 }
 $('jf').onsubmit = e => { e.preventDefault(); aanBoord(false, false) }; $('jnieuw').onclick = () => aanBoord(false, true);
+$('jspel').onclick = () => location.href = '/';
 $('jtv').onclick = () => aanBoord(true, !$('jcode').value.trim());
 
 // ---- Schermen ----

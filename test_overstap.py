@@ -147,6 +147,19 @@ assert s.host == a['id']                               # een oude link nog eens 
 assert terug({**heen, 'spel': 'lettervijver'})['links'] and len([c for c in S.SESSIES if c == code]) == 1
 print('ok  vreemde sleutel en verdwenen boot')
 
+# Een groot scherm dat heen en weer gaat, blijft één groot scherm, en een speler die ginds enkel kon kijken, blijft speler
+s, ik = boot(3, tv=True)
+s.sleutel = 'g' * 20
+n = len(s.spelers)
+for _ in range(3):
+    r = terug({'spel': 'tekenvijver', 'boot': s.code, 'sleutel': 'g' * 20, 'spelers': [{'id': ik[0]['id'], 'naam': 'a', 'host': True}]})
+    assert S.verwerk('instap', {**link(r['scherm']), 'toestel': f't{s.code}3'})['id'] == ik[3]['id']
+    j = S.verwerk('instap', {**link(r['scherm']), 'toestel': f't{s.code}2'})
+    assert j['id'] == ik[2]['id'] and j['kijkt'] is False
+assert len(s.spelers) == n
+assert S.verwerk('instap', {**link(r['scherm']), 'toestel': 'nieuw'})['kijkt'] is True and len(s.spelers) == n + 1
+print('ok  groot scherm')
+
 # Van boord gezet blijft van boord
 s, ik = boot(3)
 s.sleutel = 'k' * 20

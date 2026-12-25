@@ -1315,6 +1315,7 @@ $('kastt').onclick=()=>{kast(true);scrollTo(0,0)};
 // De terugknop van de browser: van het beginscherm van Lettervijver naar alle spellen. Wie aan boord is, blijft aan boord.
 addEventListener('popstate',()=>{if(ik)return history.replaceState(null,'','/?s='+ik.code);if(!new URLSearchParams(location.search).get('s')){if(boot)kiesBoot('');kast(true)}});
 (async()=>{const code=(new URLSearchParams(location.search).get('s')||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);let o=null;try{o=JSON.parse(mem.get('lv-ik'))}catch{}
+ if(location.hash==='#alleen'){history.replaceState(null,'','/');if(o){ik=o;await api('weg').catch(()=>{});ik=o=null;mem.set('lv-ik',null)}}      // zelf weggegaan uit Stille Waters: dan ook hier van boord
  // Terug van een spel op een andere server: de eigen link staat achter het hekje en verdwijnt meteen uit de adresbalk
  const eigen=/^#o=([\w-]{20,40})$/.exec(location.hash)?.[1];if(eigen){history.replaceState(null,'','/?s='+code);const a=accounts().find(x=>x.code===vast.get('lv-prof'))||accounts()[0];
   for(let i=0;i<4;i++)try{await stuurArchief();const j=await api('instap',{code,o:eigen,profiel:a?.code,kaart:a?.kaart,dier:a?.dier||mijnDier,toestel:toestel()});return ga(code,j,j.kijkt)}catch(e){if(e.spel){if(!o||o.code!==code)return naarJoin(e.message,code);break}await new Promise(r=>setTimeout(r,1500))}}

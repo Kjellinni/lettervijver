@@ -35,7 +35,7 @@ window.Spellen = (() => {
   }
   async function ga(k, stop) {
     if (bezig) return; bezig = k; vraag = fout = ''; ververs();
-    fout = await h.wissel(k, stop) || ''; bezig = ''; ververs();         // lukt het, dan verandert de pagina en verdwijnt dit venster
+    fout = await h.wissel(k, stop) || ''; bezig = ''; if (!fout) d.close(); ververs();         // lukt het, dan verandert de pagina en verdwijnt dit venster
   }
   // Een balk zolang de boot onderweg is naar een andere server, en voor wie later wakker wordt
   let balk, dicht = '', gaat = false;

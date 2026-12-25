@@ -321,6 +321,7 @@ $('gal').onclick = e => { const b = e.target.closest('[data-hart]'); if (b) { to
 (async () => {
   const code = (new URLSearchParams(location.search).get('s') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); $('jcode').value = code; toolKnoppen(); blad.alles();
   try { const o = JSON.parse(ses.get('lv-ik')); if (o?.id && (!code || o.code === code)) ik = o } catch { }
+  if (location.hash === '#alleen') { history.replaceState(null, '', '/tekenvijver'); if (ik) { await api('weg').catch(() => { }); ik = null; ses.set('lv-ik', null) } }      // zelf weggegaan uit Stille Waters: dan ook hier van boord
   if (!ik) return naarJoin();
   wakker(); await doe('open'); if (ik && !B) await doe('stand'); if (ik) plan(1000);
 })();

@@ -98,9 +98,11 @@ print('ok  geheim woord en hints')
 s, ik, sp, t, (a, b) = begin(i=1)
 sp.woord = 'Eiffeltoren|toren van Parijs'
 assert gok(t, 'eiffeltoren') is None
-assert gok(a, 'kerk') == 'fout' and sp.wolk[-1][2] == 'kerk'
-assert gok(a, 'eifeltoren') == 'bijna' and gok(a, 'eiffeltorens') == 'bijna' and len(sp.wolk) == 1
-assert gok(a, 'ik denk eiffeltoren') == 'fout' and len(sp.wolk) == 1 and gok(a, 'kut') == 'fout' and len(sp.wolk) == 1
+assert gok(a, 'kerkhof') == 'fout'
+for i in ik:                                           # niemand ziet wat een ander typt
+    assert 'kerkhof' not in json.dumps(S.verwerk('teken_stand', {**i, 'vanaf': 0}))
+assert gok(a, 'eifeltoren') == 'bijna' and gok(a, 'eiffeltorens') == 'bijna'
+assert gok(a, 'ik denk eiffeltoren') == 'fout' and gok(a, 'kut') == 'fout'
 assert S.verwerk('teken_gok', {**a, 'tekst': 'x'})['gok'] == 'traag'
 assert gok(a, ' De  EIFFEL toren ') == 'goed' and gok(a, 'eiffeltoren') is None
 stap(ik, 30)
@@ -137,8 +139,11 @@ assert stand(a)['fase'] == 'toon'
 s, ik, sp, t, (a, b) = begin()
 S.verwerk('teken_verder', {**ik[0], 'nr': 1})
 assert sp.reden == 'over'
+oud_woord = sp.toonwoord()
+assert [stand(i)['woord'] for i in ik] == [oud_woord] * 3
 S.verwerk('teken_verder', {**ik[0], 'nr': 1})
 assert sp.nr == 2 and sp.fase == 'kies' and sp.tekenaar != t['id']
+assert [stand(i)['vorig'] for i in ik] == [oud_woord] * 3   # het vorige woord blijft zichtbaar
 stap(ik, 16)
 assert sp.fase == 'teken'                              # wie niet kiest, krijgt een woord
 S.verwerk('teken_stop', ik[0])
@@ -255,7 +260,7 @@ S.verwerk('teken_teken', ik[0])
 while sp.fase != 'einde':
     t, raders = rol(s, ik)
     for i in ik:
-        ziet(i, sp.keuze if i is t else [])
+        ziet(i, [sp.vorig] + (sp.keuze if i is t else []))      # het vorige woord is al onthuld
     S.verwerk('teken_kies', {**t, 'i': 0, 'nr': sp.nr})
     for i in ik:
         weet = i is t or not s.spelers[i['id']].kijker and s.spelers[i['id']].prof in sp.schrijvers

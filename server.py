@@ -8,11 +8,12 @@ from bisect import bisect_left
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
-import dieptes, tekenvijver
+import dieptes, overstap, tekenvijver
 
 MAP = os.path.dirname(os.path.abspath(__file__))
 BESTAND = {'/': ('index.html', 'text/html; charset=utf-8'), '/qrcode.js': ('qrcode.js', 'text/javascript; charset=utf-8'),
-           '/tekenvijver': ('tekenvijver.html', 'text/html; charset=utf-8'), '/tekenvijver.js': ('tekenvijver.js', 'text/javascript; charset=utf-8'), '/figuren.js': ('index.html', 'text/javascript; charset=utf-8')}
+           '/tekenvijver': ('tekenvijver.html', 'text/html; charset=utf-8'), '/tekenvijver.js': ('tekenvijver.js', 'text/javascript; charset=utf-8'), '/wissel.js': ('wissel.js', 'text/javascript; charset=utf-8'),
+           '/figuren.js': ('index.html', 'text/javascript; charset=utf-8')}
 DIEPBYTES = json.dumps(dieptes.GEGEVENS, ensure_ascii=False, separators=(',', ':')).encode()
 MAX_SPELERS, AFTEL, WEG_NA, HOST_WEG = 100, 4, 20, 90
 TEAMNAAM = ['Snoeken', 'Karpers', 'Libellen', 'Otters']
@@ -644,6 +645,7 @@ class Sessie:
         self.ban, self.op_slot, self.bekend, self.weg = [], False, set(), {}      # [nr, naam, profiel, toestel], en waarom iemand weg is
         self.emo, self.enr, self.achter = [], 0, {}    # gegooide emoji's, en grootste achterstand per speler in dit spel
         self.historie, self.wie = [], {}               # score per ronde over de hele sessie, ook na een nieuw spel
+        self.sleutel, self.over, self.toegang = None, None, {}      # voor een spel op een andere server, zie overstap.py
         self.naar, self.teken = None, None             # pagina van een ander spel waar de boot nu ligt, en de stand van Tekenvijver
 
     def actief(self, p):
@@ -1338,6 +1340,14 @@ class Sessie:
             p.totaal = p.ronde = p.uniek = p.mis = 0
             p.alles, p.woorden, p.klaar = [], {}, False
 
+    def breek_af(self):
+        """De host wil weg uit een lopende ronde: ze eindigt meteen, zoals bij Ronde stoppen, en zonder onthulling."""
+        if self.fase in ('spel', 'wijs', 'veiling'):
+            self.klaar()
+        if self.fase == 'wijs':                        # de spion wordt niet meer aangewezen
+            self.rond_af()
+        self.onthul = 0
+
     def sessiestand(self):
         hoog = [max(h.values(), default=0) for h in self.historie]
         lijst = [{**w, 'id': i, 'scores': [h.get(i) for h in self.historie], 'totaal': sum(h.get(i, 0) for h in self.historie),
@@ -1402,7 +1412,7 @@ class Sessie:
         live, v = self.fase == 'spel', PROFIELEN[p.prof]
         baas = p.id == self.host or p.beheer
         groot = any(q.kijker and self.actief(q) for q in self.spelers.values())
-        return {'naar': self.naar, 'boot': self.naam, 'vlag': (VAST.get(self.code) or {}).get('vlag'), 'db': bool(OPSLAG), 'jaar': jaar_nu(), 'emo': self.emo if self.onthult() and (p.kijker or not self.speelt(p) or not groot) else [], 'slot': self.op_slot, 'ban': [b[:2] for b in self.ban] if baas else [], 'code': self.code, 'fase': self.fase, 'ronde': self.ronde, 'inst': self.inst, 'teams': self.teams(), 'spel': self.beeld_spel(p, nu), 'stem': self.beeld_stem(p), 'gkist': self.gkist, 'naarstem': STEM_NA - self.sinds_stem, 'oefenuit': self.beeld_oefen(p), 'eigen': self.eigen_lijst if p.id == self.host else None, 'host': self.host, 'ik': p.id,
+        return {'naar': self.naar, 'vaart': overstap.beeld(self, p), 'boot': self.naam, 'vlag': (VAST.get(self.code) or {}).get('vlag'), 'db': bool(OPSLAG), 'jaar': jaar_nu(), 'emo': self.emo if self.onthult() and (p.kijker or not self.speelt(p) or not groot) else [], 'slot': self.op_slot, 'ban': [b[:2] for b in self.ban] if baas else [], 'code': self.code, 'fase': self.fase, 'ronde': self.ronde, 'inst': self.inst, 'teams': self.teams(), 'spel': self.beeld_spel(p, nu), 'stem': self.beeld_stem(p), 'gkist': self.gkist, 'naarstem': STEM_NA - self.sinds_stem, 'oefenuit': self.beeld_oefen(p), 'eigen': self.eigen_lijst if p.id == self.host else None, 'host': self.host, 'ik': p.id,
                 'aftel': max(0, self.start - nu) if live else 0, 'over': max(0, self.eind - max(nu, self.start)) if live else 0,
                 'bord': self.bord if begonnen else None, 'goud': self.goud if begonnen else -1, 'oplos': len(self.oplos),
                 'mijn': list(p.woorden.items()) if live else [], 'uitslag': {'nr': heb} if self.uitslag and self.uitslag['nr'] == heb else self.uitslag,
@@ -1478,7 +1488,7 @@ def zoek_boot(code, maak=False):
 def ruim_op():
     nu = time.time()
     for c, s in list(SESSIES.items()):
-        if nu - max([p.gezien for p in s.spelers.values()] or [s.gemaakt]) > 3600:
+        if nu - max([p.gezien for p in s.spelers.values()] or [s.gemaakt]) > (4 * 3600 if s.over and s.over['stap'] == 'weg' else 3600):      # wie elders speelt, vindt zijn boot terug
             del SESSIES[c]
     if len(SESSIES) >= 200:
         raise Fout('Er varen nu te veel boten. Probeer het straks opnieuw.')
@@ -1545,8 +1555,44 @@ def lees_opslag(actie, s, p):
     return haal
 
 
+# De spellen waar een boot naartoe kan, met hun pagina. None is Lettervijver zelf.
+SPELLEN = {'lettervijver': None, 'tekenvijver': tekenvijver.PAD}
+
+
+def leg_stil(s, stop):
+    """Maakt de boot klaar om naar een ander spel te varen. Wat nog loopt, stopt enkel als de host dat bevestigde."""
+    if s.naar:
+        return tekenvijver.verlaat(s, stop)
+    loopt = s.fase in ('spel', 'wijs', 'veiling') or s.onthult()
+    if loopt and not stop:
+        raise Fout('Er loopt nog een ronde.')
+    gestopt = loopt and s.inst['spel'] != 'oefen'
+    s.breek_af()
+    if gestopt or s.fase == 'einde':                   # wie later terugkomt, begint in de lobby
+        s.opnieuw()
+
+
+def wissel(s, p, spel, stop):
+    """De host brengt de hele boot naar een ander spel. Iedereen houdt zijn plaats, naam en poppetje, en de host blijft host.
+    De andere toestellen zien de nieuwe pagina bij hun volgende vraag om de stand en gaan er vanzelf heen."""
+    if not (p.id == s.host or p.beheer):
+        raise Fout('Enkel de host kan de boot naar een ander spel brengen.')
+    if spel in overstap.ANDER:
+        leg_stil(s, stop)
+        overstap.vertrek(s, spel)
+        return {'wacht': True}                         # de stand vertelt hoe het verder gaat
+    if spel not in SPELLEN:
+        raise Fout('Dit spel ken ik niet.')
+    if overstap.bezig(s):
+        raise Fout('De boot vertrekt net naar een ander spel.')
+    if SPELLEN[spel] != s.naar:
+        leg_stil(s, stop)
+        s.naar = SPELLEN[spel]
+    return {'naar': s.naar or '/'}
+
+
 def verwerk(actie, d):
-    if actie in ('nieuw', 'join'):
+    if actie in ('nieuw', 'join', 'instap'):
         lees_kaart(d.get('kaart'))
     if actie == 'nieuw':
         s = nieuwe_sessie()
@@ -1610,6 +1656,9 @@ def verwerk(actie, d):
                 if k in OPTIES and any(v == o and type(v) is type(o) for o in OPTIES[k]):
                     s.inst[k] = v
         return {'id': p.id, 'token': p.token, 'profiel': p.prof, 'beeld': s.beeld(p)}
+    if actie == 'instap':                              # terug van een spel op een andere server, met een eigen link
+        p = overstap.stap_in(s, d)
+        return {'id': p.id, 'token': p.token, 'profiel': p.prof, 'kijkt': p.kijker, 'beeld': s.beeld(p)}
     p = s.spelers.get(str(d.get('id')))
     if not p:
         waarom = s.weg.get(str(d.get('id')))
@@ -1617,6 +1666,13 @@ def verwerk(actie, d):
     if not secrets.compare_digest(p.token, str(d.get('token'))):
         raise Fout('Je speelt nu verder op een ander toestel.', weg=True)
     p.gezien, extra = time.time(), {}
+    if actie == 'wissel':
+        return wissel(s, p, str(d.get('spel')), d.get('stop') is True)
+    if actie in ('start', 'teken_start'):
+        if overstap.bezig(s):
+            raise Fout('De boot vertrekt net naar een ander spel.')
+        if p.id == s.host:                             # wie hier een spel begint, is niet meer elders
+            s.over = None
     if actie.startswith('teken_'):
         return tekenvijver.verwerk(actie[6:], d, s, p)
     if s.naar and actie == 'start':
@@ -1883,6 +1939,13 @@ class Handler(BaseHTTPRequestHandler):
     def pagina(self, tekst='', code=200):
         self.stuur(code, BEHEERPAGINA.replace('{}', tekst).encode(), 'text/html; charset=utf-8')
 
+    def adres(self):
+        """Van wie een vraag komt, enkel om te tellen. Op een webhost staat dat in deze regel, en die is te vervalsen: daarom is er ook een grens voor iedereen samen."""
+        return (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[0].strip()[:60]
+
+    def basis(self):
+        return os.environ.get('RENDER_EXTERNAL_URL', '').rstrip('/') or f"http://{self.headers.get('Host') or f'localhost:{POORT}'}"
+
     def do_GET(self):
         global EXTERN
         if self.client_address[0] not in ('127.0.0.1', '::1', *IPS):
@@ -1913,7 +1976,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(d, dict) or not self.path.startswith('/api/'):
                 raise ValueError
             with SLOT:
-                uit, code = verwerk(self.path[5:], d), 200
+                uit, code = overstap.ontvang(d, self.adres(), self.basis()) if self.path == '/api/overstap' else verwerk(self.path[5:], d), 200
             if callable(uit):
                 uit = uit()
         except Fout as e:
@@ -1950,7 +2013,7 @@ def open_opslag():
     OPSLAG.begin()
 
 
-tekenvijver.S = sys.modules[__name__]                  # Tekenvijver leest hier de spelers, profielen en opslag
+overstap.S = tekenvijver.S = sys.modules[__name__]                  # Tekenvijver leest hier de spelers, profielen en opslag
 
 
 def stop(*_):

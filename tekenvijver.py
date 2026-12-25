@@ -248,9 +248,10 @@ class Spel:
     def beeld(self, p, d):
         nu, b, tekent = time.time(), self.boot, p.id == self.tekenaar
         merk, lijst = self.lijst()
-        uit = {'aan': True, 'fase': self.fase, 'ik': p.id, 'host': b.host, 'baas': p.id == b.host, 'speelt': b.speelt(p), 'kijkt': p.kijker, 'beheer': p.beheer, 'code': b.code, 'boot': b.naam,
+        uit = {'aan': True, 'vaart': S.overstap.beeld(b, p), 'fase': self.fase, 'ik': p.id, 'host': b.host, 'baas': p.id == b.host, 'speelt': b.speelt(p), 'kijkt': p.kijker, 'beheer': p.beheer, 'code': b.code, 'boot': b.naam,
                'inst': {**self.inst, 'mee': b.inst['mee']}, 'spel': self.id, 'nr': self.nr, 'nog': self.nog() if self.fase != 'lobby' else 0, 'over': max(0, self.eind - nu), 'merk': merk,
                'groot': any(b.actief(q) and not b.speelt(q) for q in b.spelers.values()),
+               'slot': b.op_slot, 'ban': [x[:2] for x in b.ban] if p.id == b.host or p.beheer else [],
                'stand': [[q.id, self.punten.get(q.id, 0), b.actief(q), self.goed.get(q.id, 0), self.winst.get(q.id, 0)] for q in b.spelers.values() if not q.kijker]}
         if d.get('merk') != merk:
             uit['spelers'] = lijst
@@ -295,11 +296,25 @@ def ga_open(boot, p):
     bij(boot)
 
 
+def verlaat(boot, stop):
+    """De boot vaart weg uit Tekenvijver. Een lopend spel telt enkel mee als de host het bewust stopt."""
+    spel = bij(boot)
+    if spel.fase in ('kies', 'teken', 'toon'):
+        if not stop:
+            raise S.Fout('Stop eerst dit spel.')
+        try:
+            spel.slot()
+        except Exception:                              # een fout hier mag de boot niet vasthouden
+            traceback.print_exc()
+    spel.schoon()
+    spel.fase = 'lobby'
+
+
 def doe(actie, d, boot, p):
     if actie == 'open':
         ga_open(boot, p)
     if boot.naar != PAD:
-        return {'beeld': {'aan': False, 'ik': p.id, 'baas': p.id == boot.host, 'code': boot.code, 'boot': boot.naam}}
+        return {'beeld': {'aan': False, 'vaart': S.overstap.beeld(boot, p), 'ik': p.id, 'baas': p.id == boot.host, 'code': boot.code, 'boot': boot.naam}}
     spel, extra = bij(boot), {}
     spel.tik()
     baas = p.id == boot.host
@@ -342,10 +357,8 @@ def doe(actie, d, boot, p):
             spel.schoon()
             spel.fase = 'lobby'
         elif actie == 'terug':                         # de boot vaart terug naar Lettervijver
-            if spel.fase in ('kies', 'teken', 'toon'):
-                raise S.Fout('Stop eerst dit spel.')
-            spel.schoon()
-            spel.fase, boot.naar = 'lobby', None
+            verlaat(boot, False)
+            boot.naar = None
             return {'beeld': {'aan': False, 'ik': p.id, 'baas': baas, 'code': boot.code, 'boot': boot.naam}}
     return {**extra, 'beeld': spel.beeld(p, d)}
 

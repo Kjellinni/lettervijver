@@ -21,7 +21,13 @@ De tabellen maakt de server zelf.
 Een tweede spel op `/tekenvijver`, voor dezelfde boot en dezelfde spelers. Opent de host die pagina, dan verhuist iedereen aan boord mee.
 De server staat in `tekenvijver.py`, de pagina in `tekenvijver.html` en `tekenvijver.js`, de woorden in `tekenwoorden.py`. Resultaten komen in een eigen tabel `tekenvijver_resultaten`. Die zit nog niet in de reservekopie van `/beheer`.
 
+## Van spel wisselen
+In Tekenvijver staat naast die knop ook een menu: uitnodigen, naam en dier, spelers beheren, uitleg, terug naar de lobby en verlaten.
+De knop Spellen opent de Spelletjeskast (`wissel.js`). Kiest de host een ander spel, dan vaart de hele boot mee: zelfde code, namen en host.
+Stille Waters draait op een eigen server. `overstap.py` regelt de overgang: de twee servers spreken af via `POST /api/overstap`, en elke gsm krijgt een eigen link. `STILLE_WATERS_URL` is enkel nodig om te testen met een ander adres.
+
 ## Testen
+- `python test_overstap.py`: van spel wisselen, ook naar een nagebootste andere server.
 - `python test_tekenvijver.py`: Tekenvijver, met `TEST_DB` ook het bewaren.
 - `python test_spelvormen.py`: alle spelvormen met nagebootste spelers.
 - `python test_dieptes.py`: diepere wateren en gouden poppetjes.

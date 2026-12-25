@@ -150,6 +150,8 @@ def stap_in(s, d):
     if t['wie'] and not p and t['wie'] in s.weg:
         raise S.Fout(s.weg[t['wie']], weg=True)
     toestel = str(d.get('toestel') or '')[:40]
+    if t['kijker'] and toestel:                        # een toestel dat hier al aan boord was, krijgt zijn plaats terug: eerst als groot scherm, anders als speler
+        p = next((q for q in sorted(s.spelers.values(), key=lambda q: not q.kijker) if q.toestel == toestel), None)
     if not p:
         prof = str(d.get('profiel'))
         s.bekend.add(prof)                             # de host nam deze speler mee, dus ook op een boot die op slot is

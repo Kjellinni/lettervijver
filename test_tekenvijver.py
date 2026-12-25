@@ -204,6 +204,30 @@ assert 'leeg' in mis('teken_teken', ik[0])
 S.verwerk('teken_lobby', ik[0])
 assert sp.fase == 'lobby'
 
+# Al in de lobby woorden in de pot steken
+s, ik = boot(3, tv=True)
+sp = s.teken
+S.verwerk('teken_woord', {**ik[1], 'tekst': 'lantaarn'})
+assert sp.inst['niveau'] == 2 and stand(ik[1])['mijn'] == ['lantaarn'] and stand(ik[0])['pot'] == 1
+assert 'lantaarn' not in json.dumps([stand(ik[0]), stand(ik[2]), stand(ik[3])])
+S.verwerk('teken_af', {**ik[1], 'aan': True})
+assert not sp.af and 'bij' not in S.verwerk('teken_woord', {**ik[3], 'tekst': 'boom'})
+S.verwerk('teken_inst', {**ik[0], 'naam': 'niveau', 'waarde': 0})
+for w in ('zolder', 'egelhuis'):
+    S.verwerk('teken_woord', {**ik[1], 'tekst': w})
+assert sp.inst['niveau'] == 0                          # de host koos bewust iets anders
+S.verwerk('teken_inst', {**ik[0], 'naam': 'niveau', 'waarde': 2})
+S.verwerk('teken_start', ik[0])
+assert sp.fase == 'schrijf' and sp.af == {ik[1]['id']}
+S.verwerk('teken_lobby', ik[0])
+for i in (0, 2):
+    for w in 'abc':
+        S.verwerk('teken_woord', {**ik[i], 'tekst': f'woord {w}{"xyz"[i]}'})
+S.verwerk('teken_start', ik[0])
+assert sp.fase == 'kies' and sp.uit_pot                # iedereen schreef genoeg: meteen tekenen
+S.verwerk('teken_stop', ik[0])
+assert len(sp.pot) == 6 and not any(e['gezien'] for e in sp.pot)
+
 # Wie het woord bedacht, raadt niet mee en krijgt het gemiddelde
 s, ik, sp = potboot(4, [['olifant'], ['olifant'], [], []])
 S.verwerk('teken_teken', ik[0])

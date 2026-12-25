@@ -157,7 +157,8 @@ function toonBeeld(b) {
   if (b.ops && b.van === ops.length) { for (const o of b.ops) ops.push(o); speelAf(b.ops, b.van === 0 && b.ops.length > 3) }
   if (b.fase === 'teken' && b.tekenaar === b.ik) penStand(b);
   geluiden(was, b);
-  if (b.fase === 'lobby') { scherm('lobby'); lobby() } else if (b.fase === 'schrijf') { scherm('schrijf'); schrijf() } else if (b.fase === 'einde') { scherm('einde'); einde() } else { scherm('spel'); spel() }
+  if (b.fase !== 'lobby' || !b.speelt) potOpen = false;
+  if (potOpen) { scherm('schrijf'); schrijf() } else if (b.fase === 'lobby') { scherm('lobby'); lobby() } else if (b.fase === 'schrijf') { scherm('schrijf'); schrijf() } else if (b.fase === 'einde') { scherm('einde'); einde() } else { scherm('spel'); spel() }
   Spellen.ververs(); menu();
 }
 function geluiden(was, b) {
@@ -182,6 +183,8 @@ const KEUS = [['lengte', 'Hoe lang?', [[1, 'Iedereen tekent 1 keer'], [2, '2 kee
 const mag = () => B.baas || B.beheer;
 let recordOk = false;
 function lobby() {
+  const n0 = B.mijn.length; $('lpt').textContent = potTekst(); potje('lpotje'); $('lpk').hidden = !B.speelt; $('lpk').textContent = n0 ? 'Mijn woorden in de pot' : 'Steek woorden in de pot';
+  $('lpu').textContent = B.pot && B.inst.niveau !== 2 ? 'De pot blijft nu dicht. De host kiest bij Woorden voor Onze eigen woorden om eruit te tekenen.' : !B.speelt ? 'Steek op je gsm woorden in de pot.' : n0 ? `${n0} van jou. Niemand ziet welke.` : 'Schrijf zelf wat er getekend wordt.';
   maakQr(); $('lcode').textContent = B.code;
   const n = B.stand.filter(s => s[2] && wie(s[0])?.speelt).length;
   $('ln').textContent = `${B.boot}: ${n} ${n === 1 ? 'speler' : 'spelers'}`; zet('lsp', rijen({ vast: 1, host: 1 })); $('begin').hidden = !mag(); $('begin').disabled = n < 2;
@@ -194,11 +197,15 @@ $('linst').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { too
 $('begin').onclick = $('weer').onclick = () => { toon([392, 523, 659]); doe('start') }; $('lob').onclick = () => doe('lobby');
 
 // ---- De pot met eigen woorden ----
+let potOpen = false;
+const potTekst = () => B.pot === 1 ? '1 woord in de pot' : `${B.pot} woorden in de pot`, potje = id => $$(`#${id} .br`).forEach((x, i) => x.style.display = i < B.pot ? '' : 'none');
+$('potje').innerHTML = $('lpotje').innerHTML;
+$('lpk').onclick = () => { toon([523]); potOpen = true; scherm('schrijf'); schrijf(); $('pi').focus() };
 function schrijf() {
-  const b = B, doet = b.speelt, klaar = b.af.includes(b.ik), n = b.mijn.length, mee = b.stand.filter(s => s[2] && wie(s[0])?.speelt), af = mee.filter(s => b.af.includes(s[0])).length;
-  $('pw').textContent = b.pot === 1 ? '1 woord in de pot' : `${b.pot} woorden in de pot`; $$('#potje .br').forEach((x, i) => x.style.display = i < b.pot ? '' : 'none');
+  const inLobby = B.fase === 'lobby', b = B, doet = b.speelt, klaar = !inLobby && b.af.includes(b.ik), n = b.mijn.length, mee = b.stand.filter(s => s[2] && wie(s[0])?.speelt), af = mee.filter(s => b.af.includes(s[0])).length;
+  $('pw').textContent = potTekst(); potje('potje'); $('pwie').hidden = inLobby;
   $('pu').textContent = !doet ? 'Schrijf op je gsm woorden om te tekenen.' : klaar ? 'Je woorden zitten in de pot. We wachten op de anderen.' : n < b.doel ? `Schrijf er minstens ${b.doel}. Hou ze geheim.` : n < b.max ? `Dat volstaat. Meer mag, tot ${b.max}.` : 'Je hebt er genoeg.';
-  $('pf').hidden = !doet || klaar || n >= b.max; $('paf').hidden = !doet || !n; $('paf').textContent = klaar ? 'Toch nog iets veranderen' : 'Ik ben klaar'; $('paf').className = klaar ? 'lijn' : 'main';
+  $('pf').hidden = !doet || klaar || n >= b.max; $('paf').hidden = !doet || !n && !inLobby; $('paf').textContent = inLobby ? 'Terug naar de lobby' : klaar ? 'Toch nog iets veranderen' : 'Ik ben klaar'; $('paf').className = klaar ? 'lijn' : 'main';
   zet('pl', doet ? b.mijn.map(w => `<li><span class="nm">${esc(w)}</span>${klaar ? '' : `<button type="button" class="lijn" data-weg="${esc(w)}" aria-label="${esc(w)} weghalen">Weg</button>`}</li>`).join('') : '');
   $('pn').textContent = `${af} van ${mee.length} klaar`;
   zet('psp', mee.map(s => { const p = wie(s[0]), k = b.af.includes(p.id); return `<li class="${k ? 'goed' : ''}">${poppetje(p)}<span class="nm">${esc(p.naam)}</span><span class="t">${k ? 'klaar' : 'schrijft'}</span></li>` }).join(''));
@@ -207,9 +214,9 @@ function schrijf() {
 $('pf').onsubmit = async e => { e.preventDefault(); const v = $('pi').value.trim(); if (!v) return; if ((await doe('woord', { tekst: v }))?.bij) { toon([523, 392]); if ($('pi').value.trim() === v) $('pi').value = '' } $('pi').focus() };
 $('pl').onclick = e => { const b = e.target.closest('[data-weg]'); if (b) doe('woordweg', { tekst: b.dataset.weg }) };
 $('paf').onclick = async () => {
-  const aan = !B.af.includes(B.ik), v = $('pi').value.trim();
-  if (aan && v && B.mijn.length < B.max) { if (!(await doe('woord', { tekst: v }))?.bij) return; $('pi').value = '' }      // een woord dat nog in het vak staat, gaat ook mee
-  toon([523, 659]); doe('af', { aan })
+  const inLobby = B.fase === 'lobby', aan = !B.af.includes(B.ik), v = $('pi').value.trim();
+  if ((aan || inLobby) && v && B.mijn.length < B.max) { if (!(await doe('woord', { tekst: v }))?.bij) return; $('pi').value = '' }      // een woord dat nog in het vak staat, gaat ook mee
+  toon([523, 659]); if (inLobby) { potOpen = false; scherm('lobby'); return lobby() } doe('af', { aan })
 };
 $('pgo').onclick = () => { toon([392, 523, 659]); doe('teken') };
 

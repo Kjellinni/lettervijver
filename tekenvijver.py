@@ -6,18 +6,19 @@ raakt de andere spellen niet: de tekenronde stopt dan en de boot vaart verder. D
   ['u']                    laatste lijn weg   ['w']               blad leeg
 Elk toestel vraagt enkel de opdrachten die het nog niet heeft.
 """
-import collections, json, random, re, secrets, threading, time, traceback, uuid, zlib
+import collections, functools, json, random, re, secrets, threading, time, traceback, uuid, zlib
 
 from tekenwoorden import WOORDEN
 
 S = None                                               # de spelserver, gekoppeld in server.py
 PAD = '/tekenvijver'
-OPTIES = {'lengte': (1, 2, 0), 'tijd': (60, 90, 120), 'niveau': (0, 1)}      # lengte: keer dat iedereen tekent, 0 is zes tekeningen
+OPTIES = {'lengte': (1, 2, 0), 'tijd': (60, 90, 120), 'niveau': (0, 1, 2)}   # lengte: keer dat iedereen tekent, 0 is zes tekeningen. niveau 2: eigen woorden uit de pot
 KORT, KIES_TIJD, TOON_TIJD, GALERIJ = 6, 15, 9, 40
 KLEUREN, DIKTES = 13, (8, 18, 40)                      # kleur 0 is de gom
 INKT, BIJ, KOST, STIP = 12000, 120, (1, 1.5, 2.5), 12  # volle pot, wat er per seconde bijkomt, verbruik per dikte, en een stip
 MAX_GETALLEN, MAX_OPS = 12000, 3000                    # per tekening, zodat een tekening nooit de server vult
 WAARDE = (1, 1.5, 2)                                   # makkelijk, gemiddeld, moeilijk
+MAX_POT, MAX_WOORD = 6, 24                             # eigen woorden per speler, en letters per woord
 
 
 def rond(x):
@@ -27,6 +28,16 @@ def rond(x):
 def kern(tekst):
     """Een gok zonder lidwoord, hoofdletters, accenten en spaties."""
     return S.schoon(re.sub(r"^\s*(een|de|het|'t|n)\s+", '', str(tekst).lower()))
+
+
+def namen(woord):
+    return {kern(w) for w in woord.split('|')}
+
+
+@functools.cache
+def anders():
+    """Andere namen die we al kennen, zoals gsm|telefoon."""
+    return {k: w for lijst in WOORDEN for w in lijst for k in namen(w)}
 
 
 def afstand(a, b):
@@ -55,6 +66,7 @@ def bijna(gok, goed):
 class Spel:
     def __init__(self, boot):
         self.boot, self.fase, self.inst = boot, 'lobby', {'lengte': 1, 'tijd': 90, 'niveau': 0}
+        self.pot, self.af = [], set()                  # eigen woorden van de spelers, en wie klaar is met schrijven
         self.gehad, self.cache = set(), (0, 0, [])     # woorden die al kwamen, en de spelerslijst van deze seconde
         self.schoon()
 
@@ -64,6 +76,7 @@ class Spel:
         self.ops, self.getallen, self.inkt, self.inkt_t = [], 0, INKT, 0
         self.goed, self.wolk, self.wnr, self.gokt = {}, [], 0, {}
         self.eind, self.start, self.open, self.winst, self.reden = 0, 0, [], {}, ''
+        self.schrijvers, self.uit_pot = {}, False      # wie het woord van nu bedacht: profiel en naam
         self.galerij, self.harten, self.id = [], {}, secrets.token_hex(4)
 
     # ---- Wie doet mee ----
@@ -71,7 +84,7 @@ class Spel:
         return [p for p in self.boot.spelers.values() if self.boot.speelt(p) and self.boot.actief(p)]
 
     def raders(self):
-        return [p for p in self.mee() if p.id != self.tekenaar]
+        return [p for p in self.mee() if p.id != self.tekenaar and p.prof not in self.schrijvers]
 
     def nog(self):
         """Hoeveel tekeningen er nog komen met wie nu aan boord is."""
@@ -83,7 +96,52 @@ class Spel:
         if len(self.mee()) < 2:
             raise S.Fout('Tekenvijver heeft minstens 2 spelers nodig: één tekent, de anderen raden.')
         self.schoon()
-        self.volgende()
+        if self.inst['niveau'] != 2:
+            return self.volgende()
+        aan = {p.prof for p in self.boot.spelers.values()}      # wat nog niemand zag, blijft in de pot
+        self.pot = [e for e in self.pot if not e['gezien'] and e['wie'] in aan]
+        self.fase, self.af = 'schrijf', set()
+
+    # ---- De pot met eigen woorden ----
+    def schrijf(self, p, tekst):
+        w = ' '.join(''.join(c for c in str(tekst or '')[:80] if c.isprintable() and c != '|').split())
+        w = re.sub(r"^(een|de|het|'t)\s+", '', w, flags=re.I)
+        if len(w) > MAX_WOORD:
+            raise S.Fout(f'Dat is te lang. Een woord heeft hoogstens {MAX_WOORD} letters.')
+        if len(kern(w)) < 2:
+            raise S.Fout('Schrijf een woord met minstens 2 letters.')
+        if S.GROF.search(kern(w)):
+            raise S.Fout('Dat woord kan niet in de pot.')
+        eigen = [e for e in self.pot if e['wie'] == p.prof]
+        if any(kern(w) in namen(e['w']) for e in eigen):
+            raise S.Fout('Dat woord heb je al.')
+        if len(eigen) >= MAX_POT:
+            raise S.Fout(f'Je hebt al {MAX_POT} woorden.')
+        ook = [x for x in anders().get(kern(w), '').split('|') if x and kern(x) != kern(w)]
+        self.pot.append({'w': '|'.join([w, *ook]), 'wie': p.prof, 'naam': p.naam, 'gezien': False, 'op': False})
+
+    def bedacht(self, woord):
+        """Iedereen die dit woord, of een andere naam ervoor, in de pot stak."""
+        return {e['wie']: e['naam'] for e in self.pot if namen(e['w']) & namen(woord)}
+
+    def uit_de_pot(self):
+        """Woorden voor deze tekenaar. Er is altijd iemand die het woord niet zelf bedacht en dus kan raden."""
+        ik, mee, vers, eigen, oud = self.boot.spelers[self.tekenaar].prof, self.mee(), {}, {}, {}
+        for e in random.sample(self.pot, len(self.pot)):
+            wie = self.bedacht(e['w'])
+            if e['op'] or all(p.id == self.tekenaar or p.prof in wie for p in mee):
+                continue
+            groep = oud if e['gezien'] else eigen if ik in wie else vers
+            if not any(namen(e['w']) & namen(w) for w in groep):
+                groep[e['w']] = e['wie']
+        beurt = {p.prof: self.getekend.get(p.id, 0) for p in mee}      # eerst woorden van wie nog moet tekenen: die kan ze zelf niet krijgen
+        lijst = sorted(vers, key=lambda w: beurt.get(vers[w], 99)) or list(eigen) or list(oud)
+        ruim = sum(not e['gezien'] for e in self.pot) // (self.nog() + 1)      # een kleine pot moet voor elke tekening iets overhouden
+        keuze = lijst[:min(3, max(1, ruim))]
+        for e in self.pot:
+            e['gezien'] = e['gezien'] or any(namen(e['w']) & namen(w) for w in keuze)
+        random.shuffle(keuze)
+        return keuze
 
     def volgende(self):
         mee = self.mee()
@@ -95,7 +153,10 @@ class Spel:
         self.nr += 1
         self.tekenaar = random.choice(kan).id
         self.getekend[self.tekenaar] = self.getekend.get(self.tekenaar, 0) + 1
-        self.keuze = [self.trek(0 if self.inst['niveau'] else n) for n in range(3)]
+        self.schrijvers = {}
+        self.keuze = self.uit_de_pot() if self.inst['niveau'] == 2 else []
+        self.uit_pot = bool(self.keuze)                # is de pot leeg, dan springt het spel bij
+        self.keuze = self.keuze or [self.trek(0 if self.inst['niveau'] else n) for n in range(3)]
         self.woord, self.ops, self.getallen, self.goed, self.wolk, self.winst, self.open = '', [], 0, {}, [], {}, []
         self.fase, self.eind = 'kies', time.time() + KIES_TIJD
 
@@ -110,6 +171,10 @@ class Spel:
 
     def kies(self, i):
         self.woord, self.niv = self.keuze[i], 0 if self.inst['niveau'] else i
+        if self.uit_pot:
+            self.schrijvers = self.bedacht(self.woord)
+            for e in self.pot:
+                e['op'] = e['op'] or bool(namen(e['w']) & namen(self.woord))
         for w in self.keuze:                           # niet gekozen: dat woord mag later nog eens komen
             if w != self.woord:
                 self.gehad.discard(w)
@@ -120,7 +185,12 @@ class Spel:
         """Einde van een tekening: punten voor de tekenaar en het blad in de galerij."""
         self.reden, over = reden, self.inkt_nu()
         if self.goed and self.tekenaar in self.boot.spelers:
-            deel = len(self.goed) / max(len(self.goed), len(self.raders()))
+            kon = max(len(self.goed), len(self.raders()))
+            deel = len(self.goed) / kon
+            gemiddeld = rond(sum(self.goed.values()) / kon)
+            for q in self.mee():                       # wie het woord bedacht, kon niet raden en krijgt wat de raders gemiddeld kregen
+                if q.prof in self.schrijvers and q.id != self.tekenaar:
+                    self.geef(q.id, gemiddeld)
             self.geef(self.tekenaar, rond((8 * deel + 3 * over / INKT) * WAARDE[self.niv]))
         p = self.boot.spelers.get(self.tekenaar)
         if self.ops and p:
@@ -144,14 +214,20 @@ class Spel:
             p = self.boot.spelers.get(self.tekenaar)
             if not p or not self.boot.actief(p) or not self.boot.speelt(p):
                 return self.klaar('weg')
-        if self.fase == 'kies' and nu >= self.eind:
-            self.kies(random.randrange(3))
+        if self.fase == 'schrijf':
+            mee = self.mee()
+            if len(mee) > 1 and self.pot and all(p.id in self.af for p in mee):
+                self.volgende()
+        elif self.fase == 'kies' and nu >= self.eind:
+            self.kies(random.randrange(len(self.keuze)))
         elif self.fase == 'teken':
             raders = self.raders()
             if nu >= self.eind:
                 self.klaar('tijd')
             elif raders and all(p.id in self.goed for p in raders):
                 self.klaar('iedereen')
+            elif self.schrijvers and not raders:       # enkel wie het woord bedacht, is er nog
+                self.klaar()
             else:
                 self.hint(nu)
         elif self.fase == 'toon' and nu >= self.eind:
@@ -174,7 +250,7 @@ class Spel:
 
     def gok(self, p, tekst):
         nu = time.time()
-        if self.fase != 'teken' or p.id == self.tekenaar or p.id in self.goed or not self.boot.speelt(p):
+        if self.fase != 'teken' or p.id == self.tekenaar or p.id in self.goed or p.prof in self.schrijvers or not self.boot.speelt(p):
             return None
         if nu - self.gokt.get(p.id, 0) < .4:
             return 'traag'
@@ -255,14 +331,20 @@ class Spel:
                'stand': [[q.id, self.punten.get(q.id, 0), b.actief(q), self.goed.get(q.id, 0), self.winst.get(q.id, 0)] for q in b.spelers.values() if not q.kijker]}
         if d.get('merk') != merk:
             uit['spelers'] = lijst
+        if self.fase == 'schrijf':
+            uit.update(pot=len(self.pot), mijn=[e['w'].split('|')[0] for e in self.pot if e['wie'] == p.prof and not p.kijker], af=list(self.af), max=MAX_POT,
+                       doel=3 if self.nog() <= len(self.mee()) else 5)
         if self.fase in ('kies', 'teken', 'toon'):
             uit['tekenaar'] = self.tekenaar
         if self.fase == 'kies' and tekent:
             uit['keuze'] = [w.split('|')[0] for w in self.keuze]
-            uit['waarde'] = [WAARDE[0 if self.inst['niveau'] else i] for i in range(3)]
+            uit['waarde'] = [WAARDE[0 if self.inst['niveau'] else i] for i in range(len(self.keuze))]
+            uit['uitpot'], uit['potleeg'] = self.uit_pot, self.inst['niveau'] == 2 and not self.uit_pot
         if self.fase in ('teken', 'toon'):
             w = self.toonwoord()
-            weet = tekent or p.id in self.goed or self.fase == 'toon'
+            eigen = p.prof in self.schrijvers and not tekent and b.speelt(p)
+            weet = tekent or eigen or p.id in self.goed or self.fase == 'toon'
+            uit['eigen'] = eigen
             uit.update(niv=self.niv, tijd=self.inst['tijd'], wolk=self.wolk, woord=w if weet else None,
                        masker=[c if not c.isalpha() or weet or i in self.open else None for i, c in enumerate(w)], inkt=round(self.inkt_nu()), n=len(self.ops))
             van = d.get('vanaf')                       # enkel wie de tekening toont, vraagt ze op
@@ -270,7 +352,7 @@ class Spel:
                 van = van if d.get('nr') == self.nr and 0 <= van <= len(self.ops) else 0
                 uit['van'], uit['ops'] = van, self.ops[van:]
         if self.fase == 'toon':
-            uit['reden'] = self.reden
+            uit['reden'], uit['schreef'] = self.reden, list(self.schrijvers.values())
         if self.fase == 'einde':
             tel = collections.Counter(self.harten.values())
             uit.update(harten={k: n for k, n in tel.items()}, hart=self.harten.get(p.id), bladen=len(self.galerij))
@@ -321,8 +403,20 @@ def doe(actie, d, boot, p):
     if actie == 'gok':
         extra['gok'] = spel.gok(p, d.get('tekst'))
     elif actie == 'kies':
-        if spel.fase == 'kies' and p.id == spel.tekenaar and d.get('nr') == spel.nr and type(d.get('i')) is int and 0 <= d['i'] < 3:
+        if spel.fase == 'kies' and p.id == spel.tekenaar and d.get('nr') == spel.nr and type(d.get('i')) is int and 0 <= d['i'] < len(spel.keuze):
             spel.kies(d['i'])
+    elif actie in ('woord', 'woordweg', 'af'):         # de pot vullen
+        if spel.fase == 'schrijf' and boot.speelt(p):
+            if actie == 'woord':
+                spel.schrijf(p, d.get('tekst'))
+                extra['bij'] = True
+            elif actie == 'woordweg':
+                spel.pot = [e for e in spel.pot if e['wie'] != p.prof or e['w'].split('|')[0] != d.get('tekst')]
+            elif d.get('aan') is True:
+                spel.af.add(p.id)
+                spel.tik()
+            else:
+                spel.af.discard(p.id)
     elif actie == 'lijn':                              # kort antwoord: dit komt een paar keer per seconde
         if spel.fase == 'teken' and p.id == spel.tekenaar and d.get('nr') == spel.nr:
             return {'lijn': spel.lijn(d)}
@@ -346,6 +440,12 @@ def doe(actie, d, boot, p):
                 boot.inst['mee'], spel.cache = v, (0, 0, [])
         elif actie == 'start' and spel.fase in ('lobby', 'einde'):
             spel.begin()
+        elif actie == 'teken' and spel.fase == 'schrijf':      # niet wachten tot iedereen klaar is
+            if len(spel.mee()) < 2:
+                raise S.Fout('Er zijn minstens 2 spelers nodig.')
+            if not spel.pot:
+                raise S.Fout('De pot is nog leeg.')
+            spel.volgende()
         elif actie == 'verder':                        # tekening overslaan, of niet wachten op de volgende
             if d.get('nr') == spel.nr and spel.fase in ('kies', 'teken'):
                 spel.klaar('over')
@@ -353,7 +453,7 @@ def doe(actie, d, boot, p):
                 spel.volgende()
         elif actie == 'stop' and spel.fase in ('kies', 'teken', 'toon'):
             spel.slot()
-        elif actie == 'lobby' and spel.fase == 'einde':
+        elif actie == 'lobby' and spel.fase in ('schrijf', 'einde'):
             spel.schoon()
             spel.fase = 'lobby'
         elif actie == 'terug':                         # de boot vaart terug naar Lettervijver

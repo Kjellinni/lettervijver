@@ -173,6 +173,70 @@ for n, lengte in ((2, 1), (3, 2), (5, 0), (30, 0)):
     assert sp.fase == 'kies' and not sp.punten
 print('ok  hele spellen')
 
+# De pot met eigen woorden
+def potboot(n, woorden, lengte=1, **kw):
+    s, ik = boot(n, **kw)
+    S.verwerk('teken_inst', {**ik[0], 'naam': 'niveau', 'waarde': 2})
+    S.verwerk('teken_inst', {**ik[0], 'naam': 'lengte', 'waarde': lengte})
+    S.verwerk('teken_start', ik[0])
+    for i, lijst in zip(ik, woorden):
+        for w in lijst:
+            assert S.verwerk('teken_woord', {**i, 'tekst': w})['bij']
+    return s, ik, s.teken
+
+
+s, ik, sp = potboot(3, [['de kat', 'Zon'], [], []], tv=True)
+assert sp.fase == 'schrijf' and stand(ik[0])['mijn'] == ['kat', 'Zon'] and stand(ik[1])['mijn'] == stand(ik[3])['mijn'] == [] and stand(ik[1])['pot'] == 2
+assert 'kat' not in json.dumps(stand(ik[1])) and 'kat' not in json.dumps(stand(ik[3]))
+assert 'al' in mis('teken_woord', {**ik[0], 'tekst': 'poes'}) and 'kan niet' in mis('teken_woord', {**ik[0], 'tekst': 'kutweer'})
+assert '2 letters' in mis('teken_woord', {**ik[0], 'tekst': '12|'}) and 'lang' in mis('teken_woord', {**ik[0], 'tekst': 'x' * 30})
+S.verwerk('teken_woordweg', {**ik[1], 'tekst': 'kat'})
+assert len(sp.pot) == 2                                # niet het woord van een ander
+S.verwerk('teken_woordweg', {**ik[0], 'tekst': 'kat'})
+assert [e['w'] for e in sp.pot] == ['Zon'] and 'host' in mis('teken_teken', ik[1])
+assert 'bij' not in S.verwerk('teken_woord', {**ik[3], 'tekst': 'boom'})
+for i in ik[:3]:
+    assert sp.fase == 'schrijf'
+    S.verwerk('teken_af', {**i, 'aan': True})
+assert sp.fase == 'kies'
+s, ik, sp = potboot(2, [[], []])
+assert 'leeg' in mis('teken_teken', ik[0])
+S.verwerk('teken_lobby', ik[0])
+assert sp.fase == 'lobby'
+
+# Wie het woord bedacht, raadt niet mee en krijgt het gemiddelde
+s, ik, sp = potboot(4, [['olifant'], ['olifant'], [], []])
+S.verwerk('teken_teken', ik[0])
+sp.tekenaar = ik[3]['id']
+S.verwerk('teken_kies', {**ik[3], 'i': 0, 'nr': 1})
+assert sp.woord == 'olifant' and stand(ik[0])['eigen'] and stand(ik[1])['woord'] == 'olifant' and stand(ik[2])['woord'] is None
+assert gok(ik[0], 'olifant') is None and gok(ik[2], 'olifant') == 'goed' and sp.reden == 'iedereen'
+assert sp.punten[ik[0]['id']] == sp.punten[ik[1]['id']] == sp.punten[ik[2]['id']] == 12
+assert stand(ik[2])['schreef'] == ['S0', 'S1']
+
+# Hele spellen: elk woord kan door iemand geraden worden, en een woord komt nooit twee keer
+random.seed(4)
+for ronde in range(150):
+    n, lengte, k = random.choice((2, 3, 4, 7)), random.choice((0, 1, 2)), random.choice((1, 3, 5))
+    s, ik, sp = potboot(n, [[f'woord {chr(97 + i)}{chr(97 + j)}' for j in range(k)] for i in range(n)], lengte)
+    totaal, gehad, uit_pot = n * lengte or 6, [], 0
+    S.verwerk('teken_teken', ik[0])
+    while sp.fase != 'einde':
+        t, raders = rol(s, ik)
+        if sp.uit_pot:
+            uit_pot += 1
+            assert k < 3 or lengte != 1 or n < 3 or not any(s.spelers[t['id']].prof in sp.bedacht(w) for w in sp.keuze)
+        S.verwerk('teken_kies', {**t, 'i': len(sp.keuze) - 1, 'nr': sp.nr})
+        gehad.append(sp.woord)
+        assert sp.raders()
+        for i in raders:
+            if any(p.id == i['id'] for p in sp.raders()):
+                gok(i, sp.toonwoord())
+        assert sp.fase == 'toon' and sp.reden == 'iedereen', (n, lengte, k, sp.woord)
+        S.verwerk('teken_verder', {**ik[0], 'nr': sp.nr})
+    assert len(set(gehad)) == len(gehad) == totaal and uit_pot >= min(totaal, n * k) - (n < 4), (n, lengte, k, uit_pot)
+print('ok  eigen woorden')
+
 # Een fout in Tekenvijver laat de boot varen
 s, ik = boot(2)
 s.teken.tik = lambda: 1 / 0

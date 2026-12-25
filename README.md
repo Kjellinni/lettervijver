@@ -19,7 +19,7 @@ De tabellen maakt de server zelf.
 
 ## Tekenvijver
 Een tweede spel op `/tekenvijver`, voor dezelfde boot en dezelfde spelers. Opent de host die pagina, dan verhuist iedereen aan boord mee.
-De server staat in `tekenvijver.py`, de pagina in `tekenvijver.html` en `tekenvijver.js`, de woorden in `tekenwoorden.py`. Resultaten komen in een eigen tabel `tekenvijver_resultaten`. Die zit nog niet in de reservekopie van `/beheer`.
+De server staat in `tekenvijver.py`, de pagina in `tekenvijver.html` en `tekenvijver.js`, de woorden in `tekenwoorden.py`. Met de keuze Onze eigen woorden schrijft iedereen voor het tekenen zelf woorden, die in een pot gaan. Resultaten komen in een eigen tabel `tekenvijver_resultaten`. Die zit nog niet in de reservekopie van `/beheer`.
 
 ## Van spel wisselen
 In Tekenvijver staat naast die knop ook een menu: uitnodigen, naam en dier, spelers beheren, uitleg, terug naar de lobby en verlaten.

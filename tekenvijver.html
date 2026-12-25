@@ -26,6 +26,7 @@ header{display:flex;align-items:center;gap:8px}header h1{flex:1;white-space:nowr
 #lobby{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px}#qr{background:#fff;border-radius:16px;padding:10px;width:min(100%,300px)}#qr svg{display:block;width:100%;height:auto}#lcode{font-size:58px;letter-spacing:.12em;margin-right:-.12em}
 #lspel ol{margin:0;padding-left:1.3em;display:grid;gap:4px;color:var(--zacht)}
 @media(max-width:800px){#lobby{grid-template-columns:minmax(0,1fr)}#lqr{grid-template-columns:132px minmax(0,1fr);gap:2px 16px;padding:12px;order:1;justify-items:start;text-align:left;align-content:center}#lqr #qr{grid-row:1/4;width:132px;padding:6px;border-radius:12px}#lqr h2{font-size:26px;align-self:end}#lcode{font-size:44px}#lurl{font-size:14px;overflow-wrap:anywhere;align-self:start}#lobby>.kol{display:contents}#lobby #lstart{order:0}#lobby .vak{order:2}#lobby #lqr{order:1}#lrec{order:3}}
+#schrijf{display:grid;gap:14px;width:min(100%,620px);margin:0 auto}#pf{display:flex;gap:8px}#pf input{flex:1}#pf button{background:var(--schuim);color:var(--inkt);min-height:54px}#pl li{padding:4px 6px 4px 18px}#pl .nm{font:400 24px/1.2 "Caveat Brush",Nunito,system-ui,sans-serif}#pl button{min-height:44px}
 /* Tijdens het tekenen */
 #spel{flex:1;display:grid;gap:10px;grid-template-columns:minmax(0,1fr);align-content:start;--b:min(100%,calc(100dvh - 250px))}
 #kop{display:flex;align-items:center;gap:12px}#kop .mask{flex:1}#klok{flex:none;width:58px;height:58px;position:relative;display:grid;place-items:center;font:400 27px/1 "Caveat Brush",Nunito,system-ui,sans-serif}#klok svg{position:absolute;inset:0;transform:rotate(-90deg)}#klok circle{fill:none;stroke:var(--vak);stroke-width:7}#klok circle+circle{stroke:var(--schuim)}#klok.nip circle+circle{stroke:var(--koraal)}
@@ -73,8 +74,14 @@ dialog#md{border:0;padding:18px;border-radius:26px;background:var(--diep);color:
  <div class="kol"><div class="vak mid" id="lstart"><p id="lt" role="status"></p><button class="main" id="begin">Start</button></div>
   <div class="vak"><h3 id="ln"></h3><ul class="sp" id="lsp"></ul></div>
   <div class="vak" id="linst"></div>
-  <div class="vak" id="lspel"><h3>Zo werkt het</h3><ol><li>Om de beurt teken je een woord. Je kiest uit drie: moeilijker is meer punten waard.</li><li>Je inkt raakt op terwijl je tekent, en komt traag terug. Dikke lijnen kosten meer. Wat overblijft, geeft bonuspunten.</li><li>De anderen typen wat ze zien. Hoe sneller juist, hoe meer punten. De eerste krijgt extra.</li><li>Letters en cijfers tekenen mag niet.</li><li>Op het einde kiest iedereen de mooiste tekening voor het Gouden Penseel.</li></ol></div>
+  <div class="vak" id="lspel"><h3>Zo werkt het</h3><ol><li>Om de beurt teken je een woord. Je kiest uit drie: moeilijker is meer punten waard.</li><li>Je inkt raakt op terwijl je tekent, en komt traag terug. Dikke lijnen kosten meer. Wat overblijft, geeft bonuspunten.</li><li>De anderen typen wat ze zien. Hoe sneller juist, hoe meer punten. De eerste krijgt extra.</li><li>Letters en cijfers tekenen mag niet.</li><li>Met eigen woorden schrijft iedereen eerst enkele woorden voor de pot. Wie een woord bedacht, raadt het niet en krijgt wat de raders gemiddeld verdienen.</li><li>Op het einde kiest iedereen de mooiste tekening voor het Gouden Penseel.</li></ol></div>
   <p id="lrec" class="zeg mid"></p></div>
+</section>
+
+<section id="schrijf" hidden>
+ <div class="vak mid" id="pk"><svg id="potje" viewBox="0 0 120 116" width="132" aria-hidden="true"><g fill="#fdf8ec" stroke="#14283a" stroke-width="2"><path class="br" d="M32 84l24-6 4 14-24 6z"/><path class="br" d="M62 82l24 4-3 14-24-4z"/><path class="br" d="M36 64l24 5-3 14-24-5z"/><path class="br" d="M62 66l24-7 4 14-24 7z"/><path class="br" d="M34 48l24-5 3 14-24 5z"/><path class="br" d="M62 46l24 4-2 14-24-4z"/></g><path d="M34 24h52v10q14 6 14 22v40q0 14-14 14H34q-14 0-14-14V56q0-16 14-22z" fill="#a5e6d533" stroke="#a5e6d5" stroke-width="4" stroke-linejoin="round"/><path d="M30 18h60" stroke="#ffc93c" stroke-width="9" stroke-linecap="round"/></svg><h2 id="pw" role="status"></h2><p class="zeg" id="pu"></p></div>
+ <div class="kol"><form id="pf"><input id="pi" maxlength="28" autocomplete="off" autocapitalize="none" enterkeyhint="send" placeholder="Iets om te tekenen" aria-label="Jouw woord voor de pot"><button>In de pot</button></form><ul class="sp" id="pl" aria-label="Jouw woorden"></ul><button type="button" class="main" id="paf"></button></div>
+ <div class="vak"><h3 id="pn"></h3><ul class="sp" id="psp"></ul><button type="button" class="lijn" id="pgo">Niet wachten, nu tekenen</button></div>
 </section>
 
 <section id="spel" hidden>

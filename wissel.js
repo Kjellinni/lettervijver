@@ -27,7 +27,7 @@ window.Spellen = (() => {
       if (b.dataset.nee) { vraag = ''; return ververs() }
       if (b.dataset.weg) { vraag = 'weg'; return ververs() }
       if (b.dataset.wegja) { b.disabled = true; return h.weg() }
-      if (b.dataset.solo) { b.disabled = true; return h.weg(PAGINA[b.dataset.solo]) }
+      if (b.dataset.solo) { b.disabled = true; const s = b.dataset.solo; return s === 'stillewaters' ? void naarStille().then(u => h.weg(u)) : h.weg(PAGINA[s]) }
       const k = b.dataset.spel; if (!k) return;
       if (!b.dataset.ja && (h.stand().loopt || !h.stand().alleen)) { vraag = k; ververs(); return d.querySelector('.ja')?.focus() }
       ga(k, true);
@@ -61,5 +61,16 @@ ${LIJST.map(([k, n, t, i]) => vraag === k ? `<div class="q" role="group" aria-la
 ${vraag === 'weg' ? `<div class="q"><p>${s.baas && s.ikhost ? 'Jij gaat van boord, en iemand anders wordt host.' : 'Jij gaat van boord. De anderen spelen verder.'}</p><div class="r"><button type="button" class="ja" data-wegja="1">Ja, van boord</button><button type="button" class="nee" data-nee="1">Nee</button></div></div>` : '<button type="button" class="w" data-weg="1">Alleen van boord gaan</button>'}</div>`;
     if (uit !== vorig) { const f = document.activeElement, wat = d.contains(f) ? Object.entries(f.dataset)[0] : null; vorig = d.innerHTML = uit; if (wat) d.querySelector(`[data-${wat[0]}="${wat[1]}"]:not(:disabled)`)?.focus() }
   }
-  return { start(x) { h = x }, open() { if (!h.stand()) return; maak(); vorig = ''; if (!d.open) d.showModal(); ververs() }, ververs, get aan() { return !!d?.open } };
+  // Alleen naar Stille Waters: de link neemt een geheim mee, zodat je level daar bij je account hoort. Lukt dat niet snel, dan ga je gewoon zonder.
+  const lok = k => { try { return localStorage.getItem(k) } catch { return null } };
+  async function naarStille(wacht = 2500) {
+    let l = []; try { l = (JSON.parse(lok('lv-accounts')) || []).filter(x => x?.code).sort((a, b) => b.t - a.t) } catch { }
+    const c = lok('lv-prof') || l[0]?.code; if (!c) return PAGINA.stillewaters;
+    try {
+      const r = await fetch('/api/koppel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(wacht), body: JSON.stringify({ profiel: c, kaart: l.find(x => x.code === c)?.kaart || lok('lv-kaart') || undefined }) });
+      const j = await r.json(); if (/^[0-9a-f]{8}\.[0-9a-f]{40}$/.test(j.koppel)) return PAGINA.stillewaters + '#k=' + j.koppel;
+    } catch { }
+    return PAGINA.stillewaters;
+  }
+  return { naarStille, start(x) { h = x }, open() { if (!h.stand()) return; maak(); vorig = ''; if (!d.open) d.showModal(); ververs() }, ververs, get aan() { return !!d?.open } };
 })();

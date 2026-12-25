@@ -1335,12 +1335,13 @@ Spellen.start({stand:()=>S&&mij()&&({vaart:S.vaart,spel:'lettervijver',boot:S.bo
 document.addEventListener('click',e=>{if(e.target.closest('[data-spellen]')&&S&&mij()){toon([523]);Spellen.open()}});
 // Startpagina: kies een spel. Tekenvijver heeft een eigen pagina, Stille Waters staat op een eigen server.
 function kast(aan){document.body.classList.toggle('inkast',aan);$('kast').hidden=!aan;document.querySelector('header h1').textContent=aan?'Spelletjeskast':'Lettervijver';document.title=aan?'Spelletjeskast':'Lettervijver Party'}
-$('kast').onclick=e=>{const b=e.target.closest('[data-kast]');if(!b)return;toon([392,523]);const k=b.dataset.kast;if(k==='tekenvijver')return void(location.href='/tekenvijver');if(k==='stillewaters')return void(location.href='https://stille-waters.onrender.com/');history.pushState(null,'','/');kast(false);scrollTo(0,0)};
+$('kast').onclick=e=>{const b=e.target.closest('[data-kast]');if(!b)return;toon([392,523]);const k=b.dataset.kast;if(k==='tekenvijver')return void(location.href='/tekenvijver');if(k==='stillewaters')return b.disabled=true,void Spellen.naarStille().then(u=>{b.disabled=false;location.href=u});history.pushState(null,'','/');kast(false);scrollTo(0,0)};
 $('kastt').onclick=()=>{kast(true);scrollTo(0,0)};
 // De terugknop van de browser: van het beginscherm van Lettervijver naar alle spellen. Wie aan boord is, blijft aan boord.
 addEventListener('popstate',()=>{if(ik)return history.replaceState(null,'','/?s='+ik.code);if(!new URLSearchParams(location.search).get('s')){if(boot)kiesBoot('');kast(true)}});
 (async()=>{const code=(new URLSearchParams(location.search).get('s')||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);let o=null;try{o=JSON.parse(mem.get('lv-ik'))}catch{}
  if(location.hash==='#alleen'){history.replaceState(null,'','/');if(o){ik=o;await api('weg').catch(()=>{});ik=o=null;mem.set('lv-ik',null)}}      // zelf weggegaan uit Stille Waters: dan ook hier van boord
+ if(location.hash==='#koppel'){history.replaceState(null,'','/');const u=await Spellen.naarStille(20000);if(u.includes('#k='))return void location.replace(u);setTimeout(()=>melding('Je hebt op deze gsm nog geen account. Speel eerst eens mee met Lettervijver of Tekenvijver.','',7000),300)}      // Stille Waters vraagt om het level bij dit account te bewaren
  // Terug van een spel op een andere server: de eigen link staat achter het hekje en verdwijnt meteen uit de adresbalk
  const eigen=/^#o=([\w-]{20,40})$/.exec(location.hash)?.[1];if(eigen){history.replaceState(null,'','/?s='+code);const a=accounts().find(x=>x.code===vast.get('lv-prof'))||accounts()[0];
   for(let i=0;i<4;i++)try{await stuurArchief();const j=await api('instap',{code,o:eigen,profiel:a?.code,kaart:a?.kaart,dier:a?.dier||mijnDier,toestel:toestel()});return ga(code,j,j.kijkt)}catch(e){if(e.spel){if(!o||o.code!==code)return naarJoin(e.message,code);break}await new Promise(r=>setTimeout(r,1500))}}

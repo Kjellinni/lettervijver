@@ -97,12 +97,12 @@ assert doe('wissel', ik[0], spel='stillewaters') == {'wacht': True}
 assert wacht(s) == 'weg'
 d = GEZIEN[-1]
 assert d['spel'] == 'stillewaters' and d['boot'] == s.code and len(d['sleutel']) >= 16 and [p['host'] for p in d['spelers']] == [True, False, False]
-assert [p['id'] for p in d['spelers']] == [i['id'] for i in ik[:3]] and set(d['spelers'][0]) == {'id', 'naam', 'host'}
+assert [p['id'] for p in d['spelers']] == [i['id'] for i in ik[:3]] and set(d['spelers'][0]) == {'id', 'naam', 'host', 'koppel'}
 for i in ik:                                           # ieder enkel zijn eigen link, en de sleutel nooit
     b = doe('stand', i)['beeld']
     t = json.dumps(b)
     assert b['vaart']['nu'] and b['vaart']['link'].endswith('tv' if i is ik[3] else i['id']) and t.count(BASIS) == 1
-    assert d['sleutel'] not in t and not any(x['token'] in t for x in ik)
+    assert d['sleutel'] not in t and not any(x['token'] in t for x in ik) and not any(p['koppel'] in t for p in d['spelers'])
 s.over['t'] -= O.MEE + 1
 assert doe('stand', ik[1])['beeld']['vaart']['nu'] is False
 oud = d['sleutel']

@@ -1,11 +1,13 @@
 """Met de hele boot naar een spel op een andere server, en terug. Nu enkel Stille Waters.
 
 Enkel de twee servers praten met elkaar, via POST /api/overstap. Elke gsm krijgt daarna haar eigen link.
-  vraag     {spel, boot, sleutel, spelers: [{id, naam, host}]}
+  vraag     {spel, boot, sleutel, spelers: [{id, naam, host, koppel}]}      koppel: zie level.py
   antwoord  {links: [...], scherm}   links in de volgorde van spelers, scherm voor een groot scherm
 De sleutel van een boot gaat nooit naar een gsm. Wie ze niet kent, opent geen bestaande boot.
 """
 import collections, hmac, json, os, re, secrets, threading, time, urllib.error, urllib.request
+
+import level
 
 S = None                                               # de spelserver, gekoppeld in server.py
 ANDER = {'stillewaters': os.environ.get('STILLE_WATERS_URL', 'https://stille-waters.onrender.com').rstrip('/')}
@@ -30,7 +32,7 @@ def vertrek(s, spel):
     s.sleutel = s.sleutel or secrets.token_urlsafe(24)
     nu = time.time()
     mee = sorted((p for p in s.spelers.values() if not p.kijker and nu - p.gezien < HIER), key=lambda p: p.id != s.host)
-    vraag = {'spel': spel, 'boot': s.code, 'sleutel': s.sleutel, 'spelers': [{'id': p.id, 'naam': p.naam, 'host': p.id == s.host} for p in mee]}
+    vraag = {'spel': spel, 'boot': s.code, 'sleutel': s.sleutel, 'spelers': [{'id': p.id, 'naam': p.naam, 'host': p.id == s.host, 'koppel': level.koppel(p.prof)} for p in mee]}
     s.over = {'stap': 'bezig', 'spel': spel, 't': nu}
     threading.Thread(target=_haal, args=(s, s.over, vraag), daemon=True).start()
 

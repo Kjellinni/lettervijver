@@ -27,7 +27,11 @@ Op het grote scherm staat de QR-code altijd in een hoek (`hoekqr.js`), behalve a
 De knop Spellen opent de Spelletjeskast (`wissel.js`). Kiest de host een ander spel, dan vaart de hele boot mee: zelfde code, namen en host.
 Stille Waters draait op een eigen server. `overstap.py` regelt de overgang: de twee servers spreken af via `POST /api/overstap`, en elke gsm krijgt een eigen link. `STILLE_WATERS_URL` is enkel nodig om te testen met een ander adres.
 
+## Level van Stille Waters
+`level.py` bewaart het level van Stille Waters bij een account, zodat een speler het op een andere gsm terugvindt. De spellen delen verder niets: geen xp, stappen of beloningen.
+
 ## Testen
+- `python test_level.py`: het level van Stille Waters bewaren.
 - `python test_overstap.py`: van spel wisselen, ook naar een nagebootste andere server.
 - `python test_tekenvijver.py`: Tekenvijver, met `TEST_DB` ook het bewaren.
 - `python test_spelvormen.py`: alle spelvormen met nagebootste spelers.

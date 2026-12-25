@@ -45,7 +45,7 @@ async function doe(actie, d = {}) {
     if (!e.spel) { if (!kwijt) kwijt = Date.now(); else if (Date.now() - kwijt > 2500) meld('Even geen verbinding. We proberen opnieuw.', 0); return }
     if (e.terug) return opnieuwIn();
     if (e.weg) return naarJoin(e.message);
-    if (actie === 'open') { $('wu').textContent = e.message; return }
+    if (actie === 'open') { $('wu').textContent = e.message; return }           // daarna vraagt de pagina de stand, en die wijst de weg
     meld(e.message);
   }
 }
@@ -102,13 +102,18 @@ $('jtv').onclick = () => aanBoord(true, !$('jcode').value.trim());
 
 // ---- Schermen ----
 let nuS = '';
-function scherm(s) { if (nuS !== s) { nuS = s; for (const x of ['join', 'wacht', 'lobby', 'spel', 'einde']) $(x).hidden = x !== s; scrollTo(0, 0) } $('weg').hidden = s === 'join' || s === 'wacht' || s === 'spel' || !B?.baas; document.body.classList.toggle('pennen', s === 'spel' && B?.tekenaar === B?.ik) }
+function scherm(s) { if (nuS !== s) { nuS = s; for (const x of ['join', 'wacht', 'lobby', 'spel', 'einde']) $(x).hidden = x !== s; scrollTo(0, 0) } $('spelk').hidden = s === 'join' || s === 'wacht'; document.body.classList.toggle('pennen', s === 'spel' && B?.tekenaar === B?.ik) }
 const naarLetters = () => location.replace('/?s=' + ik.code);
-$('wga').onclick = naarLetters; $('weg').onclick = async () => { await doe('terug') };
+$('wga').onclick = naarLetters; $('spelk').onclick = () => { toon([523]); Spellen.open() };
+Spellen.start({
+  stand: () => B && ({ vaart: B.vaart, spel: 'tekenvijver', boot: B.boot, host: wie(B.host)?.naam, baas: mag(), ikhost: B.baas, loopt: ['kies', 'teken', 'toon'].includes(B.fase) }),
+  async wissel(spel, stop) { try { const j = await api('wissel', { spel, stop }); if (j.wacht) return void await doe('stand'); location.replace(j.naar + '?s=' + ik.code) } catch (e) { return e.spel ? e.message : 'Geen verbinding. Probeer het zo nog eens.' } },
+  async weg() { await api('weg').catch(() => { }); ik = null; ses.set('lv-ik', null); location.replace('/') }
+});
 let vorig = '';
 function toonBeeld(b) {
   if (!b.aan) {
-    if (ooit) return naarLetters();
+    if (ooit || !b.baas) return naarLetters();         // de boot ligt in Lettervijver: ga mee
     B = b; scherm('wacht'); $('wga').textContent = 'Naar de boot'; return;
   }
   ooit = true; const was = B; B = b; if (b.spelers) spelers = b.spelers.map(([id, naam, dier, kleur, niv, look, speelt]) => ({ id, naam, dier, kleur, niv, look, speelt })); eind = performance.now() + b.over * 1000;
@@ -118,6 +123,7 @@ function toonBeeld(b) {
   if (b.fase === 'teken' && b.tekenaar === b.ik) penStand(b);
   geluiden(was, b);
   if (b.fase === 'lobby') { scherm('lobby'); lobby() } else if (b.fase === 'einde') { scherm('einde'); einde() } else { scherm('spel'); spel() }
+  Spellen.ververs();
 }
 function geluiden(was, b) {
   if (!was?.aan) return; const ikT = b.tekenaar === b.ik;

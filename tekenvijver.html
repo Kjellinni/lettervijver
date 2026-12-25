@@ -25,7 +25,7 @@ header{display:flex;align-items:center;gap:8px}header h1{flex:1;white-space:nowr
 .dieren{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.dieren button{padding:4px;min-height:0;aspect-ratio:1;background:#ffffff14}.dieren svg{width:100%;height:100%;background:none;padding:0;border-radius:0}.dieren [aria-pressed=true]{background:var(--schuim)}
 #lobby{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px}#qr{background:#fff;border-radius:16px;padding:10px;width:min(100%,300px)}#qr svg{display:block;width:100%;height:auto}#lcode{font-size:58px;letter-spacing:.12em;margin-right:-.12em}
 #lspel ol{margin:0;padding-left:1.3em;display:grid;gap:4px;color:var(--zacht)}
-@media(max-width:800px){#lobby{grid-template-columns:minmax(0,1fr)}#lqr{order:2}#qr{width:min(100%,220px)}}
+@media(max-width:800px){#lobby{grid-template-columns:minmax(0,1fr)}#lqr{grid-template-columns:132px minmax(0,1fr);gap:2px 16px;padding:12px;order:1;justify-items:start;text-align:left;align-content:center}#lqr #qr{grid-row:1/4;width:132px;padding:6px;border-radius:12px}#lqr h2{font-size:26px;align-self:end}#lcode{font-size:44px}#lurl{font-size:14px;overflow-wrap:anywhere;align-self:start}#lobby>.kol{display:contents}#lobby #lstart{order:0}#lobby .vak{order:2}#lobby #lqr{order:1}#lrec{order:3}}
 /* Tijdens het tekenen */
 #spel{flex:1;display:grid;gap:10px;grid-template-columns:minmax(0,1fr);align-content:start;--b:min(100%,calc(100dvh - 250px))}
 #kop{display:flex;align-items:center;gap:12px}#kop .mask{flex:1}#klok{flex:none;width:58px;height:58px;position:relative;display:grid;place-items:center;font:400 27px/1 "Caveat Brush",Nunito,system-ui,sans-serif}#klok svg{position:absolute;inset:0;transform:rotate(-90deg)}#klok circle{fill:none;stroke:var(--vak);stroke-width:7}#klok circle+circle{stroke:var(--schuim)}#klok.nip circle+circle{stroke:var(--koraal)}
@@ -51,7 +51,7 @@ header{display:flex;align-items:center;gap:8px}header h1{flex:1;white-space:nowr
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body>
 <div id="app">
-<header><h1>Tekenvijver</h1><button id="stil"></button><button id="weg" class="lijn" hidden>Lettervijver</button></header>
+<header><h1>Tekenvijver</h1><button id="spelk" class="lijn" hidden>Spellen</button><button id="stil"></button></header>
 <div id="net" role="alert" hidden></div>
 
 <section id="join" class="smal kol" hidden>
@@ -67,7 +67,7 @@ header{display:flex;align-items:center;gap:8px}header h1{flex:1;white-space:nowr
 
 <section id="lobby" hidden>
  <div class="vak mid" id="lqr"><h2>Scan en teken mee</h2><div id="qr"></div><b id="lcode" class="hw"></b><span id="lurl" class="zeg"></span></div>
- <div class="kol"><div class="vak mid"><p id="lt" role="status"></p><button class="main" id="begin">Start</button></div>
+ <div class="kol"><div class="vak mid" id="lstart"><p id="lt" role="status"></p><button class="main" id="begin">Start</button></div>
   <div class="vak"><h3 id="ln"></h3><ul class="sp" id="lsp"></ul></div>
   <div class="vak" id="linst"></div>
   <div class="vak" id="lspel"><h3>Zo werkt het</h3><ol><li>Om de beurt teken je een woord. Je kiest uit drie: moeilijker is meer punten waard.</li><li>Je inkt raakt op terwijl je tekent, en komt traag terug. Dikke lijnen kosten meer. Wat overblijft, geeft bonuspunten.</li><li>De anderen typen wat ze zien. Hoe sneller juist, hoe meer punten. De eerste krijgt extra.</li><li>Letters en cijfers tekenen mag niet.</li><li>Op het einde kiest iedereen de mooiste tekening voor het Gouden Penseel.</li></ol></div>
@@ -86,5 +86,6 @@ header{display:flex;align-items:center;gap:8px}header h1{flex:1;white-space:nowr
  <div class="vak" id="ega"><h2>Galerij</h2><p class="zeg" id="egt"></p><div id="gal"></div></div><div class="vak"><h3>Alle punten</h3><ul class="sp" id="esp"></ul></div></section>
 </div>
 <script src="/qrcode.js"></script><script src="/figuren.js"></script>
+<script src="/wissel.js"></script>
 <script src="/tekenvijver.js"></script>
 </body></html>

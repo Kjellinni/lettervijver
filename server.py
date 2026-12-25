@@ -13,6 +13,7 @@ import dieptes, overstap, tekenvijver
 MAP = os.path.dirname(os.path.abspath(__file__))
 BESTAND = {'/': ('index.html', 'text/html; charset=utf-8'), '/qrcode.js': ('qrcode.js', 'text/javascript; charset=utf-8'),
            '/tekenvijver': ('tekenvijver.html', 'text/html; charset=utf-8'), '/tekenvijver.js': ('tekenvijver.js', 'text/javascript; charset=utf-8'), '/wissel.js': ('wissel.js', 'text/javascript; charset=utf-8'),
+           '/hoekqr.js': ('hoekqr.js', 'text/javascript; charset=utf-8'),
            '/figuren.js': ('index.html', 'text/javascript; charset=utf-8')}
 DIEPBYTES = json.dumps(dieptes.GEGEVENS, ensure_ascii=False, separators=(',', ':')).encode()
 MAX_SPELERS, AFTEL, WEG_NA, HOST_WEG = 100, 4, 20, 90

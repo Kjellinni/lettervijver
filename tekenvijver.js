@@ -159,7 +159,7 @@ function toonBeeld(b) {
   geluiden(was, b);
   if (b.fase !== 'lobby' || !b.speelt) potOpen = false;
   if (potOpen) { scherm('schrijf'); schrijf() } else if (b.fase === 'lobby') { scherm('lobby'); lobby() } else if (b.fase === 'schrijf') { scherm('schrijf'); schrijf() } else if (b.fase === 'einde') { scherm('einde'); einde() } else { scherm('spel'); spel() }
-  Spellen.ververs(); menu();
+  Spellen.ververs(); menu(); toonHoekQr();
 }
 function geluiden(was, b) {
   if (!was?.aan) return; const ikT = b.tekenaar === b.ik;
@@ -178,6 +178,12 @@ async function maakQr() {
   let basis = location.origin;
   if (/^(localhost|127\.|\[::1\])/.test(location.host)) try { const w = await api('wacht', { code: ik.code }); if (w.ips?.length) basis = `http://${w.ips[0]}:${w.poort}` } catch { }
   const u = `${basis}/tekenvijver?s=${ik.code}`, q = qrcode(0, 'M'); qrU = u; q.addData(u); q.make(); $('qr').innerHTML = q.createSvgTag({ scalable: true, margin: 2 }); $('lurl').textContent = u.replace(/^https?:\/\//, '')
+}
+// Op het grote scherm blijft de QR-code altijd in beeld, ook tijdens het tekenen
+async function toonHoekQr() {
+  if (!B?.aan || B.speelt) return hoekQr();
+  await maakQr();
+  if (B?.aan && !B.speelt && !$('qr').getClientRects().length && !$('mqr')?.getClientRects().length) hoekQr(qrU, B.code); else hoekQr();
 }
 const KEUS = [['lengte', 'Hoe lang?', [[1, 'Iedereen tekent 1 keer'], [2, '2 keer'], [0, '6 tekeningen']]], ['tijd', 'Tijd per tekening', [[60, '60 s'], [90, '90 s'], [120, '120 s']]], ['niveau', 'Woorden', [[0, 'Van makkelijk tot moeilijk'], [1, 'Enkel makkelijk'], [2, 'Onze eigen woorden']]], ['mee', 'Host speelt mee', [[true, 'Ja'], [false, 'Nee, dit is het grote scherm']]]];
 const mag = () => B.baas || B.beheer;

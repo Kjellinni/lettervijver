@@ -98,11 +98,21 @@ class Spel:
         self.schoon()
         if self.inst['niveau'] != 2:
             return self.volgende()
-        aan = {p.prof for p in self.boot.spelers.values()}      # wat nog niemand zag, blijft in de pot
-        self.pot = [e for e in self.pot if not e['gezien'] and e['wie'] in aan]
-        self.fase, self.af = 'schrijf', set()
+        self.ruim_pot()
+        self.fase, doel = 'schrijf', self.doel()       # wie in de lobby al genoeg schreef, is meteen klaar
+        self.af = {p.id for p in self.mee() if sum(e['wie'] == p.prof for e in self.pot) >= doel}
+        self.tik()
 
     # ---- De pot met eigen woorden ----
+    def ruim_pot(self):
+        """Wat nog niemand zag, blijft in de pot voor een volgend spel."""
+        aan = {p.prof for p in self.boot.spelers.values()}
+        self.pot = [e for e in self.pot if not e['gezien'] and e['wie'] in aan]
+
+    def doel(self):
+        n = len(self.mee())
+        return 3 if (self.inst['lengte'] * n or KORT) <= n else 5
+
     def schrijf(self, p, tekst):
         w = ' '.join(''.join(c for c in str(tekst or '')[:80] if c.isprintable() and c != '|').split())
         w = re.sub(r"^(een|de|het|'t)\s+", '', w, flags=re.I)
@@ -118,6 +128,8 @@ class Spel:
         if len(eigen) >= MAX_POT:
             raise S.Fout(f'Je hebt al {MAX_POT} woorden.')
         ook = [x for x in anders().get(kern(w), '').split('|') if x and kern(x) != kern(w)]
+        if self.fase == 'lobby' and not self.pot:      # wie de pot vult, wil er ook uit tekenen
+            self.inst['niveau'] = 2
         self.pot.append({'w': '|'.join([w, *ook]), 'wie': p.prof, 'naam': p.naam, 'gezien': False, 'op': False})
 
     def bedacht(self, woord):
@@ -202,6 +214,7 @@ class Spel:
         if self.fase in ('kies', 'teken'):
             self.woord = ''
         self.fase, self.eind = 'einde', 0
+        self.ruim_pot()
         if self.galerij:
             hoog = max(self.punten.values(), default=0)
             rijen = [(p.prof, self.punten.get(p.id, 0), self.geraden.get(p.id, 0), self.getekend.get(p.id, 0), 0 < hoog == self.punten.get(p.id, 0))
@@ -331,9 +344,8 @@ class Spel:
                'stand': [[q.id, self.punten.get(q.id, 0), b.actief(q), self.goed.get(q.id, 0), self.winst.get(q.id, 0)] for q in b.spelers.values() if not q.kijker]}
         if d.get('merk') != merk:
             uit['spelers'] = lijst
-        if self.fase == 'schrijf':
-            uit.update(pot=len(self.pot), mijn=[e['w'].split('|')[0] for e in self.pot if e['wie'] == p.prof and not p.kijker], af=list(self.af), max=MAX_POT,
-                       doel=3 if self.nog() <= len(self.mee()) else 5)
+        if self.fase in ('lobby', 'schrijf'):
+            uit.update(pot=len(self.pot), mijn=[e['w'].split('|')[0] for e in self.pot if e['wie'] == p.prof and not p.kijker], af=list(self.af), max=MAX_POT, doel=self.doel())
         if self.fase in ('kies', 'teken', 'toon'):
             uit['tekenaar'] = self.tekenaar
         if self.fase == 'kies' and tekent:
@@ -406,12 +418,14 @@ def doe(actie, d, boot, p):
         if spel.fase == 'kies' and p.id == spel.tekenaar and d.get('nr') == spel.nr and type(d.get('i')) is int and 0 <= d['i'] < len(spel.keuze):
             spel.kies(d['i'])
     elif actie in ('woord', 'woordweg', 'af'):         # de pot vullen
-        if spel.fase == 'schrijf' and boot.speelt(p):
+        if spel.fase in ('lobby', 'schrijf') and boot.speelt(p):
             if actie == 'woord':
                 spel.schrijf(p, d.get('tekst'))
                 extra['bij'] = True
             elif actie == 'woordweg':
                 spel.pot = [e for e in spel.pot if e['wie'] != p.prof or e['w'].split('|')[0] != d.get('tekst')]
+            elif spel.fase == 'lobby':
+                pass
             elif d.get('aan') is True:
                 spel.af.add(p.id)
                 spel.tik()

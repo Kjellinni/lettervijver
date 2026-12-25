@@ -102,7 +102,7 @@ $('jtv').onclick = () => aanBoord(true, !$('jcode').value.trim());
 
 // ---- Schermen ----
 let nuS = '';
-function scherm(s) { if (nuS !== s) { nuS = s; for (const x of ['join', 'wacht', 'lobby', 'spel', 'einde']) $(x).hidden = x !== s; scrollTo(0, 0) } $('spelk').hidden = $('menuk').hidden = s === 'join' || s === 'wacht'; document.body.classList.toggle('pennen', s === 'spel' && B?.tekenaar === B?.ik) }
+function scherm(s) { if (nuS !== s) { nuS = s; for (const x of ['join', 'wacht', 'lobby', 'schrijf', 'spel', 'einde']) $(x).hidden = x !== s; scrollTo(0, 0) } $('spelk').hidden = $('menuk').hidden = s === 'join' || s === 'wacht'; document.body.classList.toggle('pennen', s === 'spel' && B?.tekenaar === B?.ik) }
 const naarLetters = () => location.replace('/?s=' + ik.code);
 $('wga').onclick = naarLetters; $('spelk').onclick = () => { toon([523]); Spellen.open() };
 Spellen.start({
@@ -157,13 +157,13 @@ function toonBeeld(b) {
   if (b.ops && b.van === ops.length) { for (const o of b.ops) ops.push(o); speelAf(b.ops, b.van === 0 && b.ops.length > 3) }
   if (b.fase === 'teken' && b.tekenaar === b.ik) penStand(b);
   geluiden(was, b);
-  if (b.fase === 'lobby') { scherm('lobby'); lobby() } else if (b.fase === 'einde') { scherm('einde'); einde() } else { scherm('spel'); spel() }
+  if (b.fase === 'lobby') { scherm('lobby'); lobby() } else if (b.fase === 'schrijf') { scherm('schrijf'); schrijf() } else if (b.fase === 'einde') { scherm('einde'); einde() } else { scherm('spel'); spel() }
   Spellen.ververs(); menu();
 }
 function geluiden(was, b) {
   if (!was?.aan) return; const ikT = b.tekenaar === b.ik;
   if (was.fase !== b.fase || was.nr !== b.nr) {
-    if (b.fase === 'kies' && ikT) { toon([523, 659, 784], 'triangle'); navigator.vibrate?.([120, 60, 120]) } else if (b.fase === 'toon') toon(b.reden === 'iedereen' ? [523, 659, 784, 1047] : [392, 330], 'triangle'); else if (b.fase === 'einde') toon([523, 659, 784, 1047, 1319], 'triangle', .14);
+    if (b.fase === 'schrijf') toon([392, 523], 'triangle'); else if (b.fase === 'kies' && ikT) { toon([523, 659, 784], 'triangle'); navigator.vibrate?.([120, 60, 120]) } else if (b.fase === 'toon') toon(b.reden === 'iedereen' ? [523, 659, 784, 1047] : [392, 330], 'triangle'); else if (b.fase === 'einde') toon([523, 659, 784, 1047, 1319], 'triangle', .14);
   } else if (b.fase === 'teken' && !b.speelt) { const n = x => x.stand.filter(s => s[3]).length; if (n(b) > n(was)) toon([784, 1047]) }
 }
 const rijen = (o = {}) => [...B.stand].filter(s => wie(s[0]) && wie(s[0]).speelt).sort((a, b) => o.vast ? 0 : b[1] - a[1]).slice(0, o.max || 100).map(s => {
@@ -178,7 +178,7 @@ async function maakQr() {
   if (/^(localhost|127\.|\[::1\])/.test(location.host)) try { const w = await api('wacht', { code: ik.code }); if (w.ips?.length) basis = `http://${w.ips[0]}:${w.poort}` } catch { }
   const u = `${basis}/tekenvijver?s=${ik.code}`, q = qrcode(0, 'M'); qrU = u; q.addData(u); q.make(); $('qr').innerHTML = q.createSvgTag({ scalable: true, margin: 2 }); $('lurl').textContent = u.replace(/^https?:\/\//, '')
 }
-const KEUS = [['lengte', 'Hoe lang?', [[1, 'Iedereen tekent 1 keer'], [2, '2 keer'], [0, '6 tekeningen']]], ['tijd', 'Tijd per tekening', [[60, '60 s'], [90, '90 s'], [120, '120 s']]], ['niveau', 'Woorden', [[0, 'Van makkelijk tot moeilijk'], [1, 'Enkel makkelijk']]], ['mee', 'Host speelt mee', [[true, 'Ja'], [false, 'Nee, dit is het grote scherm']]]];
+const KEUS = [['lengte', 'Hoe lang?', [[1, 'Iedereen tekent 1 keer'], [2, '2 keer'], [0, '6 tekeningen']]], ['tijd', 'Tijd per tekening', [[60, '60 s'], [90, '90 s'], [120, '120 s']]], ['niveau', 'Woorden', [[0, 'Van makkelijk tot moeilijk'], [1, 'Enkel makkelijk'], [2, 'Onze eigen woorden']]], ['mee', 'Host speelt mee', [[true, 'Ja'], [false, 'Nee, dit is het grote scherm']]]];
 const mag = () => B.baas || B.beheer;
 let recordOk = false;
 function lobby() {
@@ -193,24 +193,44 @@ async function record(id) { const r = (await doe('record'))?.record; $(id).textC
 $('linst').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { toon([523]); doe('inst', { naam: b.dataset.k, waarde: JSON.parse(b.dataset.v) }) } };
 $('begin').onclick = $('weer').onclick = () => { toon([392, 523, 659]); doe('start') }; $('lob').onclick = () => doe('lobby');
 
+// ---- De pot met eigen woorden ----
+function schrijf() {
+  const b = B, doet = b.speelt, klaar = b.af.includes(b.ik), n = b.mijn.length, mee = b.stand.filter(s => s[2] && wie(s[0])?.speelt), af = mee.filter(s => b.af.includes(s[0])).length;
+  $('pw').textContent = b.pot === 1 ? '1 woord in de pot' : `${b.pot} woorden in de pot`; $$('#potje .br').forEach((x, i) => x.style.display = i < b.pot ? '' : 'none');
+  $('pu').textContent = !doet ? 'Schrijf op je gsm woorden om te tekenen.' : klaar ? 'Je woorden zitten in de pot. We wachten op de anderen.' : n < b.doel ? `Schrijf er minstens ${b.doel}. Hou ze geheim.` : n < b.max ? `Dat volstaat. Meer mag, tot ${b.max}.` : 'Je hebt er genoeg.';
+  $('pf').hidden = !doet || klaar || n >= b.max; $('paf').hidden = !doet || !n; $('paf').textContent = klaar ? 'Toch nog iets veranderen' : 'Ik ben klaar'; $('paf').className = klaar ? 'lijn' : 'main';
+  zet('pl', doet ? b.mijn.map(w => `<li><span class="nm">${esc(w)}</span>${klaar ? '' : `<button type="button" class="lijn" data-weg="${esc(w)}" aria-label="${esc(w)} weghalen">Weg</button>`}</li>`).join('') : '');
+  $('pn').textContent = `${af} van ${mee.length} klaar`;
+  zet('psp', mee.map(s => { const p = wie(s[0]), k = b.af.includes(p.id); return `<li class="${k ? 'goed' : ''}">${poppetje(p)}<span class="nm">${esc(p.naam)}</span><span class="t">${k ? 'klaar' : 'schrijft'}</span></li>` }).join(''));
+  $('pgo').hidden = !mag(); $('pgo').disabled = !b.pot || mee.length < 2;
+}
+$('pf').onsubmit = async e => { e.preventDefault(); const v = $('pi').value.trim(); if (!v) return; if ((await doe('woord', { tekst: v }))?.bij) { toon([523, 392]); if ($('pi').value.trim() === v) $('pi').value = '' } $('pi').focus() };
+$('pl').onclick = e => { const b = e.target.closest('[data-weg]'); if (b) doe('woordweg', { tekst: b.dataset.weg }) };
+$('paf').onclick = async () => {
+  const aan = !B.af.includes(B.ik), v = $('pi').value.trim();
+  if (aan && v && B.mijn.length < B.max) { if (!(await doe('woord', { tekst: v }))?.bij) return; $('pi').value = '' }      // een woord dat nog in het vak staat, gaat ook mee
+  toon([523, 659]); doe('af', { aan })
+};
+$('pgo').onclick = () => { toon([392, 523, 659]); doe('teken') };
+
 // ---- Tijdens een tekening ----
 function spel() {
   const b = B, ikT = b.tekenaar === b.ik, t = wie(b.tekenaar), naam = esc(t?.naam || 'Iemand'), s = $('spel'), goed = b.stand.find(x => x[0] === b.ik)?.[3];
   s.classList.toggle('pen', ikT && b.fase === 'teken'); s.classList.toggle('tv', !b.speelt); s.classList.toggle('toon', b.fase === 'toon'); s.classList.toggle('zonder', b.fase === 'teken' && !ziet());
   zet('mask', b.masker ? b.masker.join('\u0000') && maskHtml(b.masker) : `<span>Tekening ${b.nr} van ${b.nr + b.nog}</span>`);
   $('mask').setAttribute('aria-label', b.woord ? `Het woord is ${b.woord}` : b.masker ? `Woord van ${b.masker.length} tekens` : '');
-  const raadt = b.fase === 'teken' && b.speelt && !ikT; $('gf').hidden = !raadt || !!goed; $('gm').hidden = !raadt;
+  const kijktToe = b.fase === 'teken' && b.eigen, raadt = b.fase === 'teken' && b.speelt && !ikT && !kijktToe; $('gf').hidden = !raadt || !!goed; $('gm').hidden = !raadt && !kijktToe; if (kijktToe) { $('gm').className = 'goed'; $('gm').textContent = 'Dit is jouw woord. Je raadt niet mee en krijgt wat de raders gemiddeld verdienen.' }
   if (raadt && vorig !== b.spel + b.nr) { vorig = b.spel + b.nr; $('gi').value = ''; $('gm').textContent = ''; $('gm').className = ''; if (matchMedia('(pointer:fine)').matches) $('gi').focus() }
   if (goed && raadt) { $('gm').className = 'goed'; $('gm').textContent = `Juist! +${goed} punten` }
-  $('tools').hidden = !(ikT && b.fase === 'teken'); $('toonb').hidden = !(raadt && b.groot); $('toonb').textContent = tekenHier ? 'Tekening hier verbergen' : 'Toon de tekening ook hier';
+  $('tools').hidden = !(ikT && b.fase === 'teken'); $('toonb').hidden = !((raadt || kijktToe) && b.groot); $('toonb').textContent = tekenHier ? 'Tekening hier verbergen' : 'Toon de tekening ook hier';
   let o = '';
-  if (b.fase === 'kies') o = ikT ? `<span class="groot">Jij tekent!</span><p>Kies je woord</p><div class="wk">${(b.keuze || []).map((w, i) => `<button data-i="${i}">${esc(w)}<small>${b.waarde[i] > 1 ? `punten ×${String(b.waarde[i]).replace('.', ',')}` : 'punten ×1'}</small></button>`).join('')}</div>` : `${poppetje(t)}<span class="groot">${naam} tekent</span><p>en kiest nu een woord</p>`;
+  if (b.fase === 'kies') o = ikT ? `<span class="groot">Jij tekent!</span><p>${b.potleeg ? 'De pot is leeg. Deze woorden komen van het spel.' : b.keuze?.length === 1 ? 'Dit is je woord' : 'Kies je woord'}</p><div class="wk">${(b.keuze || []).map((w, i) => `<button data-i="${i}">${esc(w)}${b.uitpot ? '' : `<small>${b.waarde[i] > 1 ? `punten ×${String(b.waarde[i]).replace('.', ',')}` : 'punten ×1'}</small>`}</button>`).join('')}</div>` : `${poppetje(t)}<span class="groot">${naam} tekent</span><p>en kiest nu een woord</p>`;
   else if (b.fase === 'toon') o = '';
-  else if (!ziet()) o = goed ? `<span class="groot">Juist!</span><p>Kijk op het grote scherm hoe de anderen het doen.</p>` : `${poppetje(t)}<span class="groot">Kijk naar het grote scherm</span><p>${naam} tekent. Typ hierboven wat je ziet.</p>`;
+  else if (!ziet()) o = goed ? `<span class="groot">Juist!</span><p>Kijk op het grote scherm hoe de anderen het doen.</p>` : `${poppetje(t)}<span class="groot">Kijk naar het grote scherm</span><p>${naam} tekent${kijktToe ? ' jouw woord' : ''}.${kijktToe ? '' : ' Typ hierboven wat je ziet.'}</p>`;
   zet('over', o); $('over').hidden = !o;
   if (b.fase === 'toon') {
     const n = b.stand.filter(x => x[3]).length; $('gm').hidden = false; $('gm').className = 'goed';
-    $('gm').textContent = b.woord ? `Het was: ${b.woord}. ${{ iedereen: 'Iedereen vond het!', over: 'De host sloeg de tekening over.', weg: `${t?.naam || 'De tekenaar'} is van boord.` }[b.reden] || (n ? `${n} ${n === 1 ? 'speler vond' : 'spelers vonden'} het.` : 'Niemand vond het.')}` : b.reden === 'weg' ? 'De tekenaar is van boord. We gaan verder.' : 'De tekening is overgeslagen.';
+    $('gm').textContent = b.woord ? `Het was: ${b.woord}${b.schreef?.length ? `, bedacht door ${b.schreef.join(' en ')}` : ''}. ${{ iedereen: 'Iedereen vond het!', over: 'De host sloeg de tekening over.', weg: `${t?.naam || 'De tekenaar'} is van boord.` }[b.reden] || (n ? `${n} ${n === 1 ? 'speler vond' : 'spelers vonden'} het.` : 'Niemand vond het.')}` : b.reden === 'weg' ? 'De tekenaar is van boord. We gaan verder.' : 'De tekening is overgeslagen.';
   }
   zet('wolk', b.fase === 'teken' ? (b.wolk || []).slice(b.speelt ? -4 : -7).map(w => `<li><b>${esc(wie(w[1])?.naam || '')}</b> ${esc(w[2])}</li>`).join('') : '');
   zet('ssp', rijen({ nu: 1, plus: b.fase === 'toon', max: b.speelt ? 100 : 9 }));

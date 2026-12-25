@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8">
+<title>Tekenvijver</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<meta name="theme-color" content="#123047">
+<link href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--diep:#123047;--vak:#1b425e;--rand:#2c5f80;--blad:#fdf8ec;--inkt:#14283a;--koraal:#ff7a5c;--zon:#ffc93c;--schuim:#a5e6d5;--wit:#f4fbff;--zacht:#c4dbe8}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}html,body{height:100%}
+body{margin:0;background:var(--diep) radial-gradient(120% 70% at 50% 110%,#0a1e30 0,#0a1e3000 70%);color:var(--wit);font:700 17px/1.4 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.hw,button.main{font-family:"Caveat Brush",Nunito,system-ui,sans-serif;font-weight:400;line-height:1.05;margin:0}h1{font-size:34px}h2{font-size:32px}h3{font-size:24px}p{margin:0}
+button,input{font:inherit}button{min-height:46px;padding:0 18px;border:0;border-radius:14px;background:var(--vak);color:var(--wit);cursor:pointer;touch-action:manipulation}
+button.main{background:var(--koraal);color:#2a0d05;font-size:28px;min-height:60px;padding:4px 28px;border-radius:18px 22px 16px 24px;box-shadow:0 5px 0 #a83c22}button.main:active{transform:translateY(4px);box-shadow:0 1px 0 #a83c22}
+button.lijn{background:none;box-shadow:inset 0 0 0 2px var(--rand)}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid var(--zon);outline-offset:2px}
+input{width:100%;height:54px;border:0;border-radius:14px;padding:0 16px;background:var(--blad);color:var(--inkt);font-size:19px}input::placeholder{color:#5c6f7c}
+#app{min-height:100%;max-width:1500px;margin:0 auto;padding:12px 14px 20px;display:flex;flex-direction:column;gap:12px}
+header{display:flex;align-items:center;gap:8px}header h1{flex:1;white-space:nowrap}header button{min-height:44px;padding:0 14px;font-size:15px}
+.vak{background:var(--vak);border-radius:22px 18px 24px 16px;padding:16px;display:grid;gap:12px;align-content:start}.rij{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.kol{display:grid;gap:12px;align-content:start}
+.smal{width:min(100%,480px);margin:auto}.mid{text-align:center;justify-items:center}
+.zeg{color:var(--zacht)}.fout{color:#ffc2b3}
+.dier{width:40px;height:40px;flex:none;border-radius:50%;padding:4px;background:var(--k)}
+.sp{list-style:none;margin:0;padding:0;display:grid;gap:6px}.sp li{display:flex;align-items:center;gap:10px;background:#ffffff14;border-radius:22px;padding:4px 14px 4px 4px;position:relative}.sp .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp li.weg{opacity:.45}.sp li.ik{box-shadow:inset 0 0 0 2px var(--schuim)}.sp li.goed{background:var(--schuim);color:var(--inkt)}.sp .pt{font:400 24px/1 "Caveat Brush",Nunito,system-ui,sans-serif}.sp .plus{background:var(--zon);color:var(--inkt);border-radius:10px;padding:1px 8px;font-size:15px}.sp .t{font-size:13px;opacity:.85}
+.keus{display:flex;flex-wrap:wrap;gap:6px}.keus button{min-height:44px;padding:0 14px;background:#ffffff14}.keus [aria-pressed=true]{background:var(--schuim);color:var(--inkt)}.keus button:disabled{opacity:1;cursor:default}.keus button:disabled[aria-pressed=false]{display:none}
+.dieren{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.dieren button{padding:4px;min-height:0;aspect-ratio:1;background:#ffffff14}.dieren svg{width:100%;height:100%;background:none;padding:0;border-radius:0}.dieren [aria-pressed=true]{background:var(--schuim)}
+#lobby{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px}#qr{background:#fff;border-radius:16px;padding:10px;width:min(100%,300px)}#qr svg{display:block;width:100%;height:auto}#lcode{font-size:58px;letter-spacing:.12em;margin-right:-.12em}
+#lspel ol{margin:0;padding-left:1.3em;display:grid;gap:4px;color:var(--zacht)}
+@media(max-width:800px){#lobby{grid-template-columns:minmax(0,1fr)}#lqr{order:2}#qr{width:min(100%,220px)}}
+/* Tijdens het tekenen */
+#spel{flex:1;display:grid;gap:10px;grid-template-columns:minmax(0,1fr);align-content:start;--b:min(100%,calc(100dvh - 250px))}
+#kop{display:flex;align-items:center;gap:12px}#kop .mask{flex:1}#klok{flex:none;width:58px;height:58px;position:relative;display:grid;place-items:center;font:400 27px/1 "Caveat Brush",Nunito,system-ui,sans-serif}#klok svg{position:absolute;inset:0;transform:rotate(-90deg)}#klok circle{fill:none;stroke:var(--vak);stroke-width:7}#klok circle+circle{stroke:var(--schuim)}#klok.nip circle+circle{stroke:var(--koraal)}
+.mask{display:flex;flex-wrap:wrap;gap:5px 14px;font:400 30px/1 "Caveat Brush",Nunito,system-ui,sans-serif}.mask span{display:flex;gap:4px}.mask i{font-style:normal;min-width:.62em;text-align:center;border-bottom:3px solid var(--schuim);height:1.15em}.mask i.v{border-color:#fff0}
+.bladw{position:relative;width:max(200px,var(--b));margin:0 auto;aspect-ratio:1}#blad{display:block;width:100%;height:100%;background:var(--blad);border-radius:14px 20px 12px 22px;box-shadow:0 6px 0 #0a1e30}#spel.pen #blad{touch-action:none;cursor:crosshair}
+.over{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:16px;background:#123047f0;border-radius:14px 20px 12px 22px}.over .groot{font:400 44px/1.05 "Caveat Brush",Nunito,system-ui,sans-serif;color:var(--zon);overflow-wrap:anywhere}
+#spel.zonder .bladw{aspect-ratio:auto}#spel.zonder #blad{display:none}#spel.zonder .over{position:static;min-height:200px}
+.wk{display:grid;gap:8px;width:min(100%,340px)}.wk button{min-height:62px;font:400 28px/1 "Caveat Brush",Nunito,system-ui,sans-serif;background:var(--blad);color:var(--inkt);display:flex;justify-content:space-between;align-items:center;gap:10px}.wk small{font:800 14px Nunito,sans-serif;background:var(--zon);border-radius:8px;padding:3px 8px;white-space:nowrap}
+#gf{display:flex;gap:8px}#gf input{flex:1}#gf button{background:var(--schuim);color:var(--inkt);min-height:54px}
+#gm{min-height:26px;text-align:center}#gm.goed{color:var(--schuim)}#gm.bijna{color:var(--zon)}
+#wolk{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}#wolk li{background:#ffffff1c;border-radius:18px;padding:4px 14px;animation:op .3s}#wolk b{color:var(--schuim)}@keyframes op{from{transform:translateY(14px);opacity:0}}
+#pot{height:24px;border-radius:12px;background:#0a1e30;position:relative;overflow:hidden}#pot i{position:absolute;inset:0;transform-origin:0 0;background:linear-gradient(90deg,#3d8fd6,#7c5cff)}#pot.op i{background:var(--koraal)}#pot span{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;color:#fff;text-shadow:0 1px 2px #000}
+#kleuren{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}#kleuren button{padding:0;min-height:40px;border-radius:12px;border:3px solid #fff0;background:var(--c);box-shadow:inset 0 0 0 1px #ffffff40}#kleuren [aria-pressed=true]{border-color:var(--zon);box-shadow:inset 0 0 0 2px var(--diep)}#kleuren .gom{color:var(--inkt);font-size:14px}
+#maten{display:flex;gap:6px}#maten button{flex:1;padding:0;display:grid;place-items:center}#maten i{display:block;background:var(--wit);border-radius:50%}#maten .br{flex:1.7;font-size:15px}#maten [aria-pressed=true]{background:var(--schuim)}#maten [aria-pressed=true] i{background:var(--inkt)}
+#zij{display:grid;gap:10px;align-content:start}#tools{display:grid;gap:8px}
+@media(min-width:900px){#spel{grid-template-columns:minmax(0,1fr) 340px;--b:min(100%,calc(100dvh - 200px))}#spel.tv{grid-template-columns:minmax(0,1fr) minmax(300px,26vw);--b:min(100%,calc(100dvh - 215px))}#spel.tv #kop{margin-top:-54px;padding:0 64px 0 150px;pointer-events:none}#spel.tv #gm{display:block!important}#spel.tv #kop{grid-column:1/-1}#spel.tv .mask{font-size:54px;justify-content:center}#spel.tv #klok{width:84px;height:84px;font-size:40px}#spel.tv #wolk{font-size:22px;min-height:44px;flex-wrap:nowrap;overflow:hidden}#hoofd{display:grid;gap:10px;align-content:start}#spel.tv .over .groot{font-size:76px}#spel.tv .sp{font-size:19px}}
+@media(max-width:899px){#spel>#zij .sp{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}#spel.pen #zij .sp{display:none}#spel.toon #zij .sp{grid-template-columns:minmax(0,1fr)}#hoofd{display:grid;gap:10px}}
+@media(max-height:480px) and (orientation:landscape){#spel.pen{grid-template-columns:auto minmax(0,1fr);--b:calc(100dvh - 24px)}#spel.pen .bladw{width:calc(100dvh - 24px)}body.pennen header{display:none}#spel.pen #hoofd{grid-area:1/1/3/2}#spel.pen #kop{grid-area:1/2}#spel.pen #zij{grid-area:2/2}#spel.pen #wolk{display:none}#spel.pen{grid-template-rows:auto 1fr}}
+/* Slot */
+#podium{display:flex;justify-content:center;align-items:end;gap:8px}#podium div{background:var(--vak);border-radius:16px 16px 0 0;padding:12px 10px;text-align:center;width:min(30%,170px);display:grid;justify-items:center;gap:4px;align-content:start}#podium .p1{min-height:190px;background:var(--zon);color:var(--inkt)}#podium .p2{min-height:155px}#podium .p3{min-height:130px}#podium .dier{width:60px;height:60px}#podium b{overflow-wrap:anywhere}
+#gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(46%,220px),1fr));gap:12px}#gal figure{margin:0;background:var(--blad);color:var(--inkt);border-radius:12px 18px 10px 20px;padding:8px;display:grid;gap:4px;align-content:start}#gal canvas{width:100%;aspect-ratio:1;display:block}#gal figcaption{display:grid;gap:4px}#gal .hw{font-size:24px}#gal button{min-height:44px;padding:0 10px;background:#e6dfcc;color:var(--inkt)}#gal [aria-pressed=true]{background:var(--koraal)}#gal .best{box-shadow:0 0 0 5px var(--zon)}
+#net{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);background:var(--zon);color:var(--inkt);border-radius:14px;padding:10px 18px;z-index:9;max-width:92vw;width:max-content}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<div id="app">
+<header><h1>Tekenvijver</h1><button id="stil"></button><button id="weg" class="lijn" hidden>Lettervijver</button></header>
+<div id="net" role="alert" hidden></div>
+
+<section id="join" class="smal kol" hidden>
+ <div class="vak mid"><svg id="inkie" viewBox="0 0 120 110" width="130" aria-hidden="true"><path d="M26 58q-18 8-18 34 8 10 14-2 2-14 14-20M94 58q18 8 18 34-8 10-14-2-2-14-14-20M42 66q-8 14-6 34 8 8 12-2 0-16 6-26M78 66q8 14 6 34-8 8-12-2 0-16-6-26" fill="#7c5cff"/><path d="M60 6q34 0 34 36 0 34-34 34T26 42Q26 6 60 6z" fill="#8f73ff"/><circle cx="47" cy="42" r="10" fill="#fff"/><circle cx="73" cy="42" r="10" fill="#fff"/><circle cx="49" cy="44" r="5" fill="#14283a"/><circle cx="75" cy="44" r="5" fill="#14283a"/><path d="M50 60q10 8 20 0" stroke="#14283a" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M92 90l16-34 8 4-16 34-10 6z" fill="#ffc93c"/><path d="M90 100l2-10 8 4z" fill="#14283a"/></svg><h2>Teken, tot je inkt op is</h2><p class="zeg">Eén speler tekent op zijn gsm, de anderen raden wat het is.</p></div>
+ <form class="vak" id="jf"><div id="jbek" class="kol"></div>
+  <div id="jnw" class="kol"><label for="jnaam">Jouw naam</label><input id="jnaam" maxlength="16" autocomplete="off"><div class="dieren" id="jdier" role="group" aria-label="Kies je dier"></div></div>
+  <label for="jcode">Code van de boot</label><input id="jcode" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD">
+  <button class="main" id="jgo">Aan boord</button><button type="button" id="jnieuw">Nieuwe boot maken</button><button type="button" class="lijn" id="jtv">Dit toestel is het grote scherm</button>
+  <p id="jfout" class="fout" role="alert"></p></form>
+</section>
+
+<section id="wacht" class="smal" hidden><div class="vak mid"><h2 id="wt">De boot ligt nog in Lettervijver</h2><p class="zeg" id="wu"></p><button class="main" id="wga">Naar Lettervijver</button></div></section>
+
+<section id="lobby" hidden>
+ <div class="vak mid" id="lqr"><h2>Scan en teken mee</h2><div id="qr"></div><b id="lcode" class="hw"></b><span id="lurl" class="zeg"></span></div>
+ <div class="kol"><div class="vak mid"><p id="lt" role="status"></p><button class="main" id="begin">Start</button></div>
+  <div class="vak"><h3 id="ln"></h3><ul class="sp" id="lsp"></ul></div>
+  <div class="vak" id="linst"></div>
+  <div class="vak" id="lspel"><h3>Zo werkt het</h3><ol><li>Om de beurt teken je een woord. Je kiest uit drie: moeilijker is meer punten waard.</li><li>Je inkt raakt op terwijl je tekent, en komt traag terug. Dikke lijnen kosten meer. Wat overblijft, geeft bonuspunten.</li><li>De anderen typen wat ze zien. Hoe sneller juist, hoe meer punten. De eerste krijgt extra.</li><li>Letters en cijfers tekenen mag niet.</li><li>Op het einde kiest iedereen de mooiste tekening voor het Gouden Penseel.</li></ol></div>
+  <p id="lrec" class="zeg mid"></p></div>
+</section>
+
+<section id="spel" hidden>
+ <div id="kop"><div class="mask" id="mask"></div><div id="klok" role="timer"><svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle cx="30" cy="30" r="25" pathLength="100" stroke-dasharray="100"/></svg><span id="kt"></span></div></div>
+ <div id="hoofd"><form id="gf"><input id="gi" maxlength="40" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Wat is het?" aria-label="Jouw gok"><button>Raad</button></form><p id="gm" role="status"></p>
+  <div class="bladw"><canvas id="blad"></canvas><div class="over" id="over"></div></div><ul id="wolk" aria-label="Laatste gokken"></ul></div>
+ <div id="zij"><div id="tools"><div id="pot"><i></i><span>Inkt</span></div><div id="kleuren" role="group" aria-label="Kleur"></div><div id="maten" role="group" aria-label="Dikte en acties"></div></div>
+  <button id="toonb" class="lijn"></button><ul class="sp" id="ssp"></ul><div class="rij" id="hostk"><button id="sla" class="lijn">Tekening overslaan</button><button id="stop" class="lijn">Spel stoppen</button></div></div>
+</section>
+
+<section id="einde" class="kol" hidden><div id="podium"></div><div class="rij" style="justify-content:center"><button class="main" id="weer">Nog een keer</button><button id="lob">Naar de lobby</button></div><p id="ew" class="zeg mid" style="text-align:center"></p>
+ <div class="vak" id="ega"><h2>Galerij</h2><p class="zeg" id="egt"></p><div id="gal"></div></div><div class="vak"><h3>Alle punten</h3><ul class="sp" id="esp"></ul></div></section>
+</div>
+<script src="/qrcode.js"></script><script src="/figuren.js"></script>
+<script src="/tekenvijver.js"></script>
+</body></html>

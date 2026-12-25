@@ -17,7 +17,12 @@ Zonder database bewaart de server alles in `scores.json`. Op een gratis webhost 
 
 De tabellen maakt de server zelf.
 
+## Tekenvijver
+Een tweede spel op `/tekenvijver`, voor dezelfde boot en dezelfde spelers. Opent de host die pagina, dan verhuist iedereen aan boord mee.
+De server staat in `tekenvijver.py`, de pagina in `tekenvijver.html` en `tekenvijver.js`, de woorden in `tekenwoorden.py`. Resultaten komen in een eigen tabel `tekenvijver_resultaten`. Die zit nog niet in de reservekopie van `/beheer`.
+
 ## Testen
+- `python test_tekenvijver.py`: Tekenvijver, met `TEST_DB` ook het bewaren.
 - `python test_spelvormen.py`: alle spelvormen met nagebootste spelers.
 - `python test_dieptes.py`: diepere wateren en gouden poppetjes.
 - `TEST_DB=postgresql://... python test_opslag.py`: de database. Alles in die testdatabase wordt gewist.

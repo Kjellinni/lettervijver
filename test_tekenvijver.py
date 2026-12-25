@@ -1,0 +1,213 @@
+"""Speelt Tekenvijver na zonder scherm en met nagebootste tijd:  python test_tekenvijver.py
+Met TEST_DB=postgresql://... ook het bewaren. In die testdatabase wordt de tabel van Tekenvijver gewist."""
+import json, os, random, tempfile, types
+
+os.environ['LV_SCORES'] = tempfile.mktemp()
+import server as S
+import tekenvijver as T
+
+echt, NU = S.time, [1766600000.0]
+S.time = T.time = types.SimpleNamespace(**{k: getattr(echt, k) for k in dir(echt) if not k.startswith('__')})
+S.time.time = lambda: NU[0]
+
+
+def boot(n, tv=False):
+    code = S.verwerk('boot', {})['code']
+    ps = [S.verwerk('join', {'code': code, 'naam': f'S{i}', 'dier': 'eend', 'toestel': f't{i}', 'kijker': tv and i == n}) for i in range(n + tv)]
+    ik = [{'code': code, 'id': p['id'], 'token': p['token']} for p in ps]
+    S.verwerk('teken_open', ik[0])
+    return S.SESSIES[code], ik
+
+
+def stand(i, **d):
+    return S.verwerk('teken_stand', {**i, **d})['beeld']
+
+
+def stap(ik, sec):
+    for _ in range(max(1, round(sec))):
+        NU[0] += sec / max(1, round(sec))
+        b = [stand(i) for i in ik]
+    return b
+
+
+def mis(actie, d):
+    try:
+        S.verwerk(actie, d)
+    except S.Fout as e:
+        return str(e)
+    raise AssertionError(f'{actie} had geweigerd moeten worden')
+
+
+def rol(s, ik):
+    t = next(i for i in ik if i['id'] == s.teken.tekenaar)
+    return t, [i for i in ik if i is not t and not s.spelers[i['id']].kijker]
+
+
+def gok(i, tekst):
+    NU[0] += .5
+    return S.verwerk('teken_gok', {**i, 'tekst': tekst})['gok']
+
+
+def lijn(t, sp, van, ops):
+    return S.verwerk('teken_lijn', {**t, 'nr': sp.nr, 'van': van, 'ops': ops})['lijn']
+
+
+def begin(n=3, i=0, **kw):
+    s, ik = boot(n, **kw)
+    S.verwerk('teken_start', ik[0])
+    t, raders = rol(s, ik)
+    S.verwerk('teken_kies', {**t, 'i': i, 'nr': 1})
+    return s, ik, s.teken, t, raders
+
+
+# Woorden
+alle = [a for lijst in T.WOORDEN for w in lijst for a in w.split('|')]
+assert len({S.schoon(a) for a in alle}) == len(alle) and not [a for a in alle if S.GROF.search(S.schoon(a))]
+assert all(len(x) >= 100 for x in T.WOORDEN)
+print('ok  woordenlijst', len(alle))
+
+# Boot en toegang
+s, ik = boot(2)
+assert s.naar == '/tekenvijver' and S.verwerk('stand', ik[1])['beeld']['naar'] == '/tekenvijver'
+assert 'ander spel' in mis('start', ik[0])
+assert 'host' in mis('teken_start', ik[1]) and 'host' in mis('teken_terug', ik[1])
+assert stand(ik[1])['spelers'][0][1] == 'S0' and 'spelers' not in stand(ik[1], merk=stand(ik[1])['merk'])
+S.verwerk('teken_terug', ik[0])
+assert s.naar is None and stand(ik[1])['aan'] is False and 'host' in mis('teken_open', ik[1])
+S.verwerk('start', ik[0])
+assert s.fase == 'spel' and 'ronde' in mis('teken_open', ik[0])
+s, ik = boot(1)
+assert '2 spelers' in mis('teken_start', ik[0])
+print('ok  toegang')
+
+# Het woord lekt niet
+s, ik, sp, t, (a, b) = begin(tv=True, i=2)
+tv = ik[-1]
+for i in (a, b, tv):
+    x = stand(i, vanaf=0)
+    assert x['woord'] is None and 'keuze' not in x and not any(c and c.isalpha() for c in x['masker'])
+assert stand(t)['woord'] == sp.toonwoord() and stand(tv)['groot']
+sp.woord = 'zeepaardje|zeepaard'
+stap(ik, 46)
+assert sum(c is not None for c in stand(a)['masker']) == 1
+stap(ik, 25)
+assert sum(c is not None for c in stand(tv)['masker']) == 2
+print('ok  geheim woord en hints')
+
+# Raden
+s, ik, sp, t, (a, b) = begin(i=1)
+sp.woord = 'Eiffeltoren|toren van Parijs'
+assert gok(t, 'eiffeltoren') is None
+assert gok(a, 'kerk') == 'fout' and sp.wolk[-1][2] == 'kerk'
+assert gok(a, 'eifeltoren') == 'bijna' and gok(a, 'eiffeltorens') == 'bijna' and len(sp.wolk) == 1
+assert gok(a, 'ik denk eiffeltoren') == 'fout' and len(sp.wolk) == 1 and gok(a, 'kut') == 'fout' and len(sp.wolk) == 1
+assert S.verwerk('teken_gok', {**a, 'tekst': 'x'})['gok'] == 'traag'
+assert gok(a, ' De  EIFFEL toren ') == 'goed' and gok(a, 'eiffeltoren') is None
+stap(ik, 30)
+assert gok(b, 'toren van parijs') == 'goed' and sp.fase == 'toon' and sp.reden == 'iedereen'
+assert sp.punten[a['id']] == 18 and sp.punten[b['id']] == 12, sp.punten
+assert sp.punten[t['id']] == T.rond(11 * 1.5)          # iedereen geraden, volle inktpot
+assert T.afstand('kaas', 'kasa') == 1
+print('ok  raden en punten')
+
+# Tekenen
+s, ik, sp, t, (a, b) = begin()
+r = lijn(t, sp, 0, [['l', 1, 0], [0, 0, 300, 400]])
+assert r['n'] == 2 and r['inkt'] == T.INKT - 512, r
+assert lijn(t, sp, 0, [['l', 1, 0], [0, 0, 300, 400], [1, 1]])['n'] == 3       # dubbel gestuurd telt een keer
+assert lijn(t, sp, 9, [['u']])['n'] == 3                                         # er ontbreekt iets
+assert S.verwerk('teken_lijn', {**a, 'nr': 1, 'van': 3, 'ops': [['w']]})['lijn'] is None
+x = stand(a, vanaf=2, nr=1)
+assert x['van'] == 2 and x['ops'] == [[1, 1]] and 'ops' not in stand(a) and stand(a, vanaf=2, nr=0)['van'] == 0
+for fout in ([['l', 99, 0]], [[1]], [[0, 1001]], [[True, 1]], [[]], ['l'], [['x']], [[1.5, 2]]):
+    assert 'lijn' in mis('teken_lijn', {**t, 'nr': 1, 'van': 3, 'ops': fout})
+for _ in range(80):
+    r = lijn(t, sp, len(sp.ops), [[random.randrange(1000) for _ in range(200)]])
+assert r['vol'] and sp.getallen <= T.MAX_GETALLEN and r['inkt'] == 0
+print('ok  tekenen')
+
+# Wegvallen, later aansluiten, overslaan en stoppen
+s, ik, sp, t, (a, b) = begin()
+rest = [i for i in ik if i is not t]
+stap(rest, 25)
+assert sp.reden == 'weg' or sp.nr == 2
+s, ik, sp, t, (a, b) = begin()
+S.verwerk('weg', t)
+assert stand(a)['fase'] == 'toon'
+s, ik, sp, t, (a, b) = begin()
+S.verwerk('teken_verder', {**ik[0], 'nr': 1})
+assert sp.reden == 'over'
+S.verwerk('teken_verder', {**ik[0], 'nr': 1})
+assert sp.nr == 2 and sp.fase == 'kies' and sp.tekenaar != t['id']
+stap(ik, 16)
+assert sp.fase == 'teken'                              # wie niet kiest, krijgt een woord
+S.verwerk('teken_stop', ik[0])
+assert sp.fase == 'einde'
+print('ok  wegvallen')
+
+# Hele spellen met elke lengte
+for n, lengte in ((2, 1), (3, 2), (5, 0), (30, 0)):
+    s, ik = boot(n)
+    S.verwerk('teken_inst', {**ik[0], 'naam': 'lengte', 'waarde': lengte})
+    S.verwerk('teken_start', ik[0])
+    sp = s.teken
+    while sp.fase != 'einde':
+        t, raders = rol(s, ik)
+        S.verwerk('teken_kies', {**t, 'i': random.randrange(3), 'nr': sp.nr})
+        lijn(t, sp, 0, [['l', 2, 1], [5, 5, 500, 500]])
+        for i in raders:
+            if random.random() < .8:
+                gok(i, sp.woord.split('|')[-1])
+        while sp.fase == 'teken':
+            stap(ik, 5)
+        stap(ik, 10)
+    assert sp.nr == (6 if lengte == 0 else n * lengte), (n, lengte, sp.nr)
+    assert not lengte or set(sp.getekend.values()) == {lengte}
+    g = S.verwerk('teken_galerij', ik[0])['galerij']
+    assert len(g) == sp.nr and json.loads(g[0]['ops'])[0] == ['l', 2, 1]
+    van = next(i for i in ik if i['id'] == g[0]['wie'])
+    ander = next(i for i in ik if i['id'] != g[0]['wie'])
+    assert S.verwerk('teken_hart', {**van, 'blad': 1})['beeld']['harten'] == {}
+    assert S.verwerk('teken_hart', {**ander, 'blad': 1})['beeld']['harten'] == {1: 1}
+    S.verwerk('teken_start', ik[0])
+    assert sp.fase == 'kies' and not sp.punten
+print('ok  hele spellen')
+
+# Een fout in Tekenvijver laat de boot varen
+s, ik = boot(2)
+s.teken.tik = lambda: 1 / 0
+import contextlib, io
+with contextlib.redirect_stderr(io.StringIO()):
+    assert 'mis' in mis('teken_stand', ik[0])
+assert stand(ik[0])['fase'] == 'lobby' and S.verwerk('stand', ik[1])['beeld']['fase'] == 'lobby'
+# Na een herstart brengt eender wie de boot terug
+oud = ik[1]['code']
+del S.SESSIES[oud]
+j = S.verwerk('join', {'code': oud, 'naam': 'Host', 'dier': 'vis'})
+j = S.verwerk('join', {'code': oud, 'naam': 'S1', 'dier': 'vis'})
+assert S.verwerk('teken_open', {'code': oud, 'id': j['id'], 'token': j['token']})['beeld']['aan']
+print('ok  fouten en herstart')
+
+# De poppetjes komen uit index.html
+with open(os.path.join(S.MAP, 'index.html'), 'rb') as f:
+    fig = S.figuren(f.read())
+assert b'const DIER=' in fig and b'const dier=p=>' in fig and b'const HOED=' in fig and len(fig) < 90000
+print('ok  poppetjes')
+
+if os.environ.get('TEST_DB'):
+    import opslag
+    S.time = T.time = echt
+    o = S.OPSLAG = opslag.Opslag(os.environ['TEST_DB'], b'test', S.SLOT, S.PROFIELEN, S.neem_over, S.vergeet, S.VAST)
+    with o.verbind() as c:
+        c.execute('drop table if exists tekenvijver_resultaten')
+    assert T.lees_record('AAA')() == {'record': None}
+    T.bewaar('BCDF', [('AAA', 12, 2, 1, True), ('BBB', 7, 1, 1, False)])
+    T.bewaar('BCDF', [('AAA', 30, 3, 1, True)])
+    T.wis('BBB')
+    T.sluit()
+    assert not T.RIJ and T.lees_record('AAA')() == {'record': {'spellen': 2, 'punten': 42, 'geraden': 5, 'getekend': 2, 'gewonnen': 2, 'best': 30}}
+    assert T.lees_record('BBB')()['record']['spellen'] == 0
+    with o.verbind() as c:
+        assert 'AAA' not in str(c.execute('select * from tekenvijver_resultaten').fetchall())
+    print('ok  database')
+print('Alles geslaagd')

@@ -8,7 +8,7 @@ from bisect import bisect_left
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
-import dieptes, overstap, tekenvijver
+import dieptes, level, overstap, tekenvijver
 
 MAP = os.path.dirname(os.path.abspath(__file__))
 BESTAND = {'/': ('index.html', 'text/html; charset=utf-8'), '/qrcode.js': ('qrcode.js', 'text/javascript; charset=utf-8'),
@@ -218,7 +218,7 @@ WERELDEN = {'vijver': ('Lelievijver', 'rondes', 0, 'Vanaf het begin beschikbaar'
             'schat': ('Schatkamer', 'opdr', 5, 'Haal 5 dag- of weekuitdagingen')}
 LEEG = {'naam': '', 'dier': 'eend', 'kleur': 0, 'woorden': 0, 'punten': 0, 'tijd': 0, 'rondes': 0, 'winst': 0, 'reeks': 0,
         'topreeks': 0, 'verslagen': 0, 'tegen': 0, 'langste': '', 'schelpen': 0, 'dag': None, 'week': None, 'tel': None, 'thema': 'vijver',
-        'open': None, 'mijl': [], 'beloond': 0, 'keuzes': 0, 'eigen': [], 'diep': 0, 'basis': 0, 'her': 0}
+        'open': None, 'mijl': [], 'beloond': 0, 'keuzes': 0, 'eigen': [], 'diep': 0, 'basis': 0, 'her': 0, 'sw': None}      # sw: het level in Stille Waters, zie level.py
 
 
 def vul_aan(v):
@@ -251,7 +251,7 @@ def bewaar_scores(*codes):
         OPSLAG.bewaar(codes)
     try:
         with open(SCOREBESTAND + '.tmp', 'w', encoding='utf-8') as f:
-            json.dump({c: v for c, v in PROFIELEN.items() if v['schelpen'] or v['rondes'] or v['dag'] or v['her']}, f, ensure_ascii=False)
+            json.dump({c: v for c, v in PROFIELEN.items() if v['schelpen'] or v['rondes'] or v['dag'] or v['her'] or v['sw']}, f, ensure_ascii=False)
         os.replace(SCOREBESTAND + '.tmp', SCOREBESTAND)
     except OSError as e:
         print('Scores bewaren lukte niet:', e, flush=True)
@@ -538,7 +538,7 @@ def vergeet(code):                                     # stond in de database al
         GEWIST.add(code)
 
 
-BLIJFT = ('id', 'naam', 'kleur', 'woorden', 'punten', 'tijd', 'rondes', 'winst', 'reeks', 'topreeks', 'verslagen', 'tegen', 'langste')
+BLIJFT = ('id', 'naam', 'kleur', 'woorden', 'punten', 'tijd', 'rondes', 'winst', 'reeks', 'topreeks', 'verslagen', 'tegen', 'langste', 'sw')
 
 
 def begin_opnieuw(v):
@@ -560,8 +560,9 @@ def neem_over(code, v):
         if oud is None:
             PROFIELEN[code] = vul_aan(v)
         else:                                          # zelfde object houden: lopende spelers verwijzen ernaar
+            sw = level.beste(oud['sw'], v.get('sw'))
             oud.clear()
-            oud.update(vul_aan(v))
+            oud.update(vul_aan({**v, 'sw': sw}))
         if OPSLAG:                                     # kwam het van een toestel, dan staat het voortaan ook in de database
             OPSLAG.bewaar([code])
 
@@ -1630,6 +1631,11 @@ def verwerk(actie, d):
             pak = maak_pak(code)                       # zegt andere toestellen dat dit account weg is
             bewaar_scores()
         return {'gewist': True, 'pak': pak}
+    if actie == 'koppel':                              # een persoonlijk geheim, waarmee Stille Waters het level bij dit account bewaart
+        lees_kaart(d.get('kaart'))
+        return {'koppel': level.koppel(re.sub('[^A-Z0-9]', '', str(d.get('profiel')).upper()))}
+    if actie == 'level':                               # enkel voor de server van Stille Waters
+        return level.verwerk(d)
     if actie == 'account':                             # gegevens bij een profielcode, om een account op een ander toestel te kiezen
         lees_kaart(d.get('kaart'))
         code = re.sub('[^A-Z0-9]', '', str(d.get('profiel')).upper())
@@ -2014,7 +2020,7 @@ def open_opslag():
     OPSLAG.begin()
 
 
-overstap.S = tekenvijver.S = sys.modules[__name__]                  # Tekenvijver leest hier de spelers, profielen en opslag
+overstap.S = tekenvijver.S = level.S = sys.modules[__name__]                  # Tekenvijver leest hier de spelers, profielen en opslag
 
 
 def stop(*_):

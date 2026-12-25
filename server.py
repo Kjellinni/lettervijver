@@ -8,10 +8,11 @@ from bisect import bisect_left
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
-import dieptes
+import dieptes, tekenvijver
 
 MAP = os.path.dirname(os.path.abspath(__file__))
-BESTAND = {'/': ('index.html', 'text/html; charset=utf-8'), '/qrcode.js': ('qrcode.js', 'text/javascript; charset=utf-8')}
+BESTAND = {'/': ('index.html', 'text/html; charset=utf-8'), '/qrcode.js': ('qrcode.js', 'text/javascript; charset=utf-8'),
+           '/tekenvijver': ('tekenvijver.html', 'text/html; charset=utf-8'), '/tekenvijver.js': ('tekenvijver.js', 'text/javascript; charset=utf-8'), '/figuren.js': ('index.html', 'text/javascript; charset=utf-8')}
 DIEPBYTES = json.dumps(dieptes.GEGEVENS, ensure_ascii=False, separators=(',', ':')).encode()
 MAX_SPELERS, AFTEL, WEG_NA, HOST_WEG = 100, 4, 20, 90
 TEAMNAAM = ['Snoeken', 'Karpers', 'Libellen', 'Otters']
@@ -524,6 +525,7 @@ def wis_profiel(code):
     """Weg uit het geheugen en uit de database."""
     if OPSLAG and code not in GEWIST:
         OPSLAG.wis(code)
+        tekenvijver.wis(code)
     GEWIST.add(code)
     PROFIELEN.pop(code, None)
 
@@ -642,6 +644,7 @@ class Sessie:
         self.ban, self.op_slot, self.bekend, self.weg = [], False, set(), {}      # [nr, naam, profiel, toestel], en waarom iemand weg is
         self.emo, self.enr, self.achter = [], 0, {}    # gegooide emoji's, en grootste achterstand per speler in dit spel
         self.historie, self.wie = [], {}               # score per ronde over de hele sessie, ook na een nieuw spel
+        self.naar, self.teken = None, None             # pagina van een ander spel waar de boot nu ligt, en de stand van Tekenvijver
 
     def actief(self, p):
         return time.time() - p.gezien < WEG_NA
@@ -1399,7 +1402,7 @@ class Sessie:
         live, v = self.fase == 'spel', PROFIELEN[p.prof]
         baas = p.id == self.host or p.beheer
         groot = any(q.kijker and self.actief(q) for q in self.spelers.values())
-        return {'boot': self.naam, 'vlag': (VAST.get(self.code) or {}).get('vlag'), 'db': bool(OPSLAG), 'jaar': jaar_nu(), 'emo': self.emo if self.onthult() and (p.kijker or not self.speelt(p) or not groot) else [], 'slot': self.op_slot, 'ban': [b[:2] for b in self.ban] if baas else [], 'code': self.code, 'fase': self.fase, 'ronde': self.ronde, 'inst': self.inst, 'teams': self.teams(), 'spel': self.beeld_spel(p, nu), 'stem': self.beeld_stem(p), 'gkist': self.gkist, 'naarstem': STEM_NA - self.sinds_stem, 'oefenuit': self.beeld_oefen(p), 'eigen': self.eigen_lijst if p.id == self.host else None, 'host': self.host, 'ik': p.id,
+        return {'naar': self.naar, 'boot': self.naam, 'vlag': (VAST.get(self.code) or {}).get('vlag'), 'db': bool(OPSLAG), 'jaar': jaar_nu(), 'emo': self.emo if self.onthult() and (p.kijker or not self.speelt(p) or not groot) else [], 'slot': self.op_slot, 'ban': [b[:2] for b in self.ban] if baas else [], 'code': self.code, 'fase': self.fase, 'ronde': self.ronde, 'inst': self.inst, 'teams': self.teams(), 'spel': self.beeld_spel(p, nu), 'stem': self.beeld_stem(p), 'gkist': self.gkist, 'naarstem': STEM_NA - self.sinds_stem, 'oefenuit': self.beeld_oefen(p), 'eigen': self.eigen_lijst if p.id == self.host else None, 'host': self.host, 'ik': p.id,
                 'aftel': max(0, self.start - nu) if live else 0, 'over': max(0, self.eind - max(nu, self.start)) if live else 0,
                 'bord': self.bord if begonnen else None, 'goud': self.goud if begonnen else -1, 'oplos': len(self.oplos),
                 'mijn': list(p.woorden.items()) if live else [], 'uitslag': {'nr': heb} if self.uitslag and self.uitslag['nr'] == heb else self.uitslag,
@@ -1614,6 +1617,10 @@ def verwerk(actie, d):
     if not secrets.compare_digest(p.token, str(d.get('token'))):
         raise Fout('Je speelt nu verder op een ander toestel.', weg=True)
     p.gezien, extra = time.time(), {}
+    if actie.startswith('teken_'):
+        return tekenvijver.verwerk(actie[6:], d, s, p)
+    if s.naar and actie == 'start':
+        raise Fout('De boot vaart nu in een ander spel.')
     if actie in ('thema', 'stijl', 'open', 'keus', 'duelklaar', 'karakter', 'duik', 'glans'):
         PROFIELEN[p.prof]['t'] = time.time()
     if actie == 'woord':
@@ -1819,6 +1826,12 @@ BEHEERPAGINA = """<!DOCTYPE html><html lang="nl"><meta charset="utf-8"><meta nam
 <h1>Reservekopie</h1><p>Download alle accounts, rondes en scores naar je computer.</p><form method="post"><label>Beheerwachtwoord<input type="password" name="ww" required autocomplete="current-password"></label><button>Download reservekopie</button></form><p role="alert">{}</p></html>"""
 
 
+def figuren(pagina):
+    """De poppetjes met hun kledij uit index.html, zodat andere spellen ze tekenen zonder kopie."""
+    m = re.search(rb'^const \$=i=>.*?^const dier=p=>[^\n]*\n', pagina, re.S | re.M)
+    return m.group(0) if m else b''
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version, wbufsize, timeout, disable_nagle_algorithm = 'HTTP/1.1', -1, 60, True
 
@@ -1880,7 +1893,8 @@ class Handler(BaseHTTPRequestHandler):
         if not b:
             return self.stuur(404, b'Niet gevonden', 'text/plain')
         with open(os.path.join(MAP, b[0]), 'rb') as f:
-            self.stuur(200, f.read().replace(b'"@DIEP@"', DIEPBYTES), b[1])
+            t = f.read().replace(b'"@DIEP@"', DIEPBYTES)
+        self.stuur(200, figuren(t) if b[1].startswith('text/javascript') and b[0] == 'index.html' else t, b[1])
 
     def do_HEAD(self):                                 # controle door de webhost
         self.send_response(200 if self.path.split('?')[0] in BESTAND else 404)
@@ -1936,6 +1950,9 @@ def open_opslag():
     OPSLAG.begin()
 
 
+tekenvijver.S = sys.modules[__name__]                  # Tekenvijver leest hier de spelers, profielen en opslag
+
+
 def stop(*_):
     raise KeyboardInterrupt
 
@@ -1980,4 +1997,5 @@ if __name__ == '__main__':
     except KeyboardInterrupt:
         pass
     if OPSLAG:
+        tekenvijver.sluit()
         OPSLAG.sluit()

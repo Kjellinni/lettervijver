@@ -97,7 +97,7 @@ assert doe('wissel', ik[0], spel='stillewaters') == {'wacht': True}
 assert wacht(s) == 'weg'
 d = GEZIEN[-1]
 assert d['spel'] == 'stillewaters' and d['boot'] == s.code and len(d['sleutel']) >= 16 and [p['host'] for p in d['spelers']] == [True, False, False]
-assert [p['id'] for p in d['spelers']] == [i['id'] for i in ik[:3]] and set(d['spelers'][0]) == {'id', 'naam', 'host', 'koppel'}
+assert [p['id'] for p in d['spelers']] == [i['id'] for i in ik[:3]] and set(d['spelers'][0]) == {'id', 'naam', 'host', 'koppel', 'avond'}
 for i in ik:                                           # ieder enkel zijn eigen link, en de sleutel nooit
     b = doe('stand', i)['beeld']
     t = json.dumps(b)

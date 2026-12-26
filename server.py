@@ -8,12 +8,14 @@ from bisect import bisect_left
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
-import dieptes, level, overstap, tekenvijver
+import avond, dieptes, level, overstap, tekenlevels, tekenvijver
 
 MAP = os.path.dirname(os.path.abspath(__file__))
 BESTAND = {'/': ('index.html', 'text/html; charset=utf-8'), '/qrcode.js': ('qrcode.js', 'text/javascript; charset=utf-8'),
            '/tekenvijver': ('tekenvijver.html', 'text/html; charset=utf-8'), '/tekenvijver.js': ('tekenvijver.js', 'text/javascript; charset=utf-8'), '/wissel.js': ('wissel.js', 'text/javascript; charset=utf-8'),
-           '/hoekqr.js': ('hoekqr.js', 'text/javascript; charset=utf-8'),
+           '/boot.js': ('boot.js', 'text/javascript; charset=utf-8'),
+           '/avond.js': ('avond.js', 'text/javascript; charset=utf-8'),
+           '/tekenlevels.js': ('tekenlevels.js', 'text/javascript; charset=utf-8'), '/hoekqr.js': ('hoekqr.js', 'text/javascript; charset=utf-8'),
            '/figuren.js': ('index.html', 'text/javascript; charset=utf-8')}
 DIEPBYTES = json.dumps(dieptes.GEGEVENS, ensure_ascii=False, separators=(',', ':')).encode()
 MAX_SPELERS, AFTEL, WEG_NA, HOST_WEG = 100, 4, 20, 90
@@ -218,7 +220,7 @@ WERELDEN = {'vijver': ('Lelievijver', 'rondes', 0, 'Vanaf het begin beschikbaar'
             'schat': ('Schatkamer', 'opdr', 5, 'Haal 5 dag- of weekuitdagingen')}
 LEEG = {'naam': '', 'dier': 'eend', 'kleur': 0, 'woorden': 0, 'punten': 0, 'tijd': 0, 'rondes': 0, 'winst': 0, 'reeks': 0,
         'topreeks': 0, 'verslagen': 0, 'tegen': 0, 'langste': '', 'schelpen': 0, 'dag': None, 'week': None, 'tel': None, 'thema': 'vijver',
-        'open': None, 'mijl': [], 'beloond': 0, 'keuzes': 0, 'eigen': [], 'diep': 0, 'basis': 0, 'her': 0, 'sw': None}      # sw: het level in Stille Waters, zie level.py
+        'open': None, 'mijl': [], 'beloond': 0, 'keuzes': 0, 'eigen': [], 'diep': 0, 'basis': 0, 'her': 0, 'sw': None, 'tv': None}      # sw: het level in Stille Waters, zie level.py. tv: dat in Tekenvijver, zie tekenlevels.py
 
 
 def vul_aan(v):
@@ -251,7 +253,7 @@ def bewaar_scores(*codes):
         OPSLAG.bewaar(codes)
     try:
         with open(SCOREBESTAND + '.tmp', 'w', encoding='utf-8') as f:
-            json.dump({c: v for c, v in PROFIELEN.items() if v['schelpen'] or v['rondes'] or v['dag'] or v['her'] or v['sw']}, f, ensure_ascii=False)
+            json.dump({c: v for c, v in PROFIELEN.items() if v['schelpen'] or v['rondes'] or v['dag'] or v['her'] or v['sw'] or v['tv']}, f, ensure_ascii=False)
         os.replace(SCOREBESTAND + '.tmp', SCOREBESTAND)
     except OSError as e:
         print('Scores bewaren lukte niet:', e, flush=True)
@@ -538,7 +540,7 @@ def vergeet(code):                                     # stond in de database al
         GEWIST.add(code)
 
 
-BLIJFT = ('id', 'naam', 'kleur', 'woorden', 'punten', 'tijd', 'rondes', 'winst', 'reeks', 'topreeks', 'verslagen', 'tegen', 'langste', 'sw')
+BLIJFT = ('id', 'naam', 'kleur', 'woorden', 'punten', 'tijd', 'rondes', 'winst', 'reeks', 'topreeks', 'verslagen', 'tegen', 'langste', 'sw', 'tv')
 
 
 def begin_opnieuw(v):
@@ -556,14 +558,23 @@ def versheid(v):
 
 def neem_over(code, v):
     oud = PROFIELEN.get(code)
-    if code not in GEWIST and not (OPSLAG and OPSLAG.is_gewist(code)) and (oud is None or versheid(v) > versheid(oud)):
+    if code in GEWIST or OPSLAG and OPSLAG.is_gewist(code):
+        return
+    tv = tekenlevels.beste(v.get('tv'), oud and oud['tv'])
+    if oud is None or versheid(v) > versheid(oud):
         if oud is None:
             PROFIELEN[code] = vul_aan(v)
         else:                                          # zelfde object houden: lopende spelers verwijzen ernaar
             sw = level.beste(oud['sw'], v.get('sw'))
             oud.clear()
-            oud.update(vul_aan({**v, 'sw': sw}))
+            oud.update(vul_aan({**v, 'sw': sw, 'tv': tv}))
+            if tv != v.get('tv'):                      # samengevoegd: nieuwer dan elk van de twee, zodat het ook bewaard wordt
+                oud['t'] = time.time()
         if OPSLAG:                                     # kwam het van een toestel, dan staat het voortaan ook in de database
+            OPSLAG.bewaar([code])
+    elif tv and tv['xp'] > (oud['tv'] or {'xp': 0})['xp']:      # een oudere kopie met meer xp voor Tekenvijver: enkel die xp telt
+        oud['tv'], oud['t'] = tekenlevels.beste(oud['tv'], tv), time.time()
+        if OPSLAG:
             OPSLAG.bewaar([code])
 
 
@@ -646,8 +657,10 @@ class Sessie:
         self.naam, self.hersteld, self.host_terug = bootnaam(code), False, False
         self.ban, self.op_slot, self.bekend, self.weg = [], False, set(), {}      # [nr, naam, profiel, toestel], en waarom iemand weg is
         self.emo, self.enr, self.achter = [], 0, {}    # gegooide emoji's, en grootste achterstand per speler in dit spel
+        self.afgebroken = False                        # de host stopt een lopende ronde om weg te varen
         self.historie, self.wie = [], {}               # score per ronde over de hele sessie, ook na een nieuw spel
         self.sleutel, self.over, self.toegang = None, None, {}      # voor een spel op een andere server, zie overstap.py
+        self.avond = avond.Avond()                     # punten van deze avond over alle spellen, zie avond.py
         self.naar, self.teken = None, None             # pagina van een ander spel waar de boot nu ligt, en de stand van Tekenvijver
 
     def actief(self, p):
@@ -1311,6 +1324,8 @@ class Sessie:
         self.fase = 'einde' if self.ronde >= self.inst['rondes'] else 'uitslag'
         if self.fase == 'einde':
             self.uitslag['prijzen'] = self.prijzen(mee)
+            if not self.afgebroken:
+                avond.tel(self, 'lettervijver', [(p, p.totaal) for p in mee if p.totaal > 0 or self.actief(p)])
         if self.sinds_stem >= STEM_NA:
             self.sinds_stem = 0
             self.open_stemming()
@@ -1344,11 +1359,12 @@ class Sessie:
 
     def breek_af(self):
         """De host wil weg uit een lopende ronde: ze eindigt meteen, zoals bij Ronde stoppen, en zonder onthulling."""
+        self.afgebroken = True                         # telt niet mee voor de avondstand
         if self.fase in ('spel', 'wijs', 'veiling'):
             self.klaar()
         if self.fase == 'wijs':                        # de spion wordt niet meer aangewezen
             self.rond_af()
-        self.onthul = 0
+        self.onthul, self.afgebroken = 0, False
 
     def sessiestand(self):
         hoog = [max(h.values(), default=0) for h in self.historie]
@@ -1414,7 +1430,7 @@ class Sessie:
         live, v = self.fase == 'spel', PROFIELEN[p.prof]
         baas = p.id == self.host or p.beheer
         groot = any(q.kijker and self.actief(q) for q in self.spelers.values())
-        return {'naar': self.naar, 'vaart': overstap.beeld(self, p), 'boot': self.naam, 'vlag': (VAST.get(self.code) or {}).get('vlag'), 'db': bool(OPSLAG), 'jaar': jaar_nu(), 'emo': self.emo if self.onthult() and (p.kijker or not self.speelt(p) or not groot) else [], 'slot': self.op_slot, 'ban': [b[:2] for b in self.ban] if baas else [], 'code': self.code, 'fase': self.fase, 'ronde': self.ronde, 'inst': self.inst, 'teams': self.teams(), 'spel': self.beeld_spel(p, nu), 'stem': self.beeld_stem(p), 'gkist': self.gkist, 'naarstem': STEM_NA - self.sinds_stem, 'oefenuit': self.beeld_oefen(p), 'eigen': self.eigen_lijst if p.id == self.host else None, 'host': self.host, 'ik': p.id,
+        return {'naar': self.naar, 'vaart': overstap.beeld(self, p), 'avond': avond.merk(self, p), 'boot': self.naam, 'vlag': (VAST.get(self.code) or {}).get('vlag'), 'db': bool(OPSLAG), 'jaar': jaar_nu(), 'emo': self.emo if self.onthult() and (p.kijker or not self.speelt(p) or not groot) else [], 'slot': self.op_slot, 'ban': [b[:2] for b in self.ban] if baas else [], 'code': self.code, 'fase': self.fase, 'ronde': self.ronde, 'inst': self.inst, 'teams': self.teams(), 'spel': self.beeld_spel(p, nu), 'stem': self.beeld_stem(p), 'gkist': self.gkist, 'naarstem': STEM_NA - self.sinds_stem, 'oefenuit': self.beeld_oefen(p), 'eigen': self.eigen_lijst if p.id == self.host else None, 'host': self.host, 'ik': p.id,
                 'aftel': max(0, self.start - nu) if live else 0, 'over': max(0, self.eind - max(nu, self.start)) if live else 0,
                 'bord': self.bord if begonnen else None, 'goud': self.goud if begonnen else -1, 'oplos': len(self.oplos),
                 'mijn': list(p.woorden.items()) if live else [], 'uitslag': {'nr': heb} if self.uitslag and self.uitslag['nr'] == heb else self.uitslag,
@@ -1680,6 +1696,8 @@ def verwerk(actie, d):
             raise Fout('De boot vertrekt net naar een ander spel.')
         if p.id == s.host:                             # wie hier een spel begint, is niet meer elders
             s.over = None
+    if actie in ('avond', 'avondklaar', 'avondverder', 'avondnieuw'):
+        return avond.doe(actie, s, p)
     if actie.startswith('teken_'):
         return tekenvijver.verwerk(actie[6:], d, s, p)
     if s.naar and actie == 'start':
@@ -1976,7 +1994,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.beheer()
         try:
             n = int(self.headers.get('Content-Length', 0))
-            if not 0 <= n <= 16384:
+            if not 0 <= n <= (65536 if self.path == '/api/overstap' else 16384):      # met een boot reist ook de avondstand mee
                 self.close_connection = True
                 return self.stuur(413, b'{"fout":"Te groot"}')
             d = json.loads(self.rfile.read(n) or b'{}')
@@ -2020,7 +2038,7 @@ def open_opslag():
     OPSLAG.begin()
 
 
-overstap.S = tekenvijver.S = level.S = sys.modules[__name__]                  # Tekenvijver leest hier de spelers, profielen en opslag
+overstap.S = tekenvijver.S = level.S = avond.S = sys.modules[__name__]                  # Tekenvijver leest hier de spelers, profielen en opslag
 
 
 def stop(*_):

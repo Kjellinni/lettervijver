@@ -23,15 +23,26 @@ De server staat in `tekenvijver.py`, de pagina in `tekenvijver.html` en `tekenvi
 
 ## Van spel wisselen
 In Tekenvijver staat naast die knop ook een menu: uitnodigen, naam en dier, spelers beheren, uitleg, terug naar de lobby en verlaten.
+In de lobby zit iedereen op een boot met banken (`boot.js`), in Lettervijver en Tekenvijver dezelfde tekening.
 Op het grote scherm staat de QR-code altijd in een hoek (`hoekqr.js`), behalve als de lobby hem al groot toont.
 De knop Spellen opent de Spelletjeskast (`wissel.js`). Kiest de host een ander spel, dan vaart de hele boot mee: zelfde code, namen en host.
 Stille Waters draait op een eigen server. `overstap.py` regelt de overgang: de twee servers spreken af via `POST /api/overstap`, en elke gsm krijgt een eigen link. `STILLE_WATERS_URL` is enkel nodig om te testen met een ander adres.
 
+## Avondstand
+`avond.py` telt punten over de drie spellen samen voor één avond, `avond.js` toont ze. Elk uitgespeeld spel geeft 2 tot 10 punten volgens je plaats, en per spel tellen je beste 3 keren. De host sluit de avond af, en dan ziet iedereen de winnaar.
+De stand geeft geen xp, stappen of beloningen, en wordt niet bewaard: ze leeft zo lang als de boot. Ze reist mee via `POST /api/overstap`, met dezelfde vorm als in `lib/avond.js` van Stille Waters.
+Tijdens de onthulling in Lettervijver blijft de nieuwe stand verborgen.
+
 ## Level van Stille Waters
 `level.py` bewaart het level van Stille Waters bij een account, zodat een speler het op een andere gsm terugvindt. De spellen delen verder niets: geen xp, stappen of beloningen.
 
+## Levels van Tekenvijver
+In Tekenvijver verdien je xp met goed raden en goed tekenen (`tekenlevels.py`). Om de 5 levels is er een hoed of tekengerief (`tekenlevels.js`), enkel te zien in Tekenvijver. Het staat in het vakje `tv` van je account, los van de levels en beloningen van de andere spellen.
+
 ## Testen
+- `python test_tekenlevels.py`: xp, levels en beloningen van Tekenvijver, met `TEST_DB` ook het bewaren.
 - `python test_level.py`: het level van Stille Waters bewaren.
+- `python test_avond.py`: de avondstand over de drie spellen.
 - `python test_overstap.py`: van spel wisselen, ook naar een nagebootste andere server.
 - `python test_tekenvijver.py`: Tekenvijver, met `TEST_DB` ook het bewaren.
 - `python test_spelvormen.py`: alle spelvormen met nagebootste spelers.

@@ -203,7 +203,7 @@ class Opslag:
                     vreemd += 1
             self.geladen = True
             # ook wat enkel hier stond, maar niet wat net uit de database komt
-            self.vuil = (self.vuil | {k for k, v in self.profielen.items() if v['schelpen'] or v['rondes'] or v['dag'] or v['her'] or v.get('sw')}) - gelijk
+            self.vuil = (self.vuil | {k for k, v in self.profielen.items() if v['schelpen'] or v['rondes'] or v['dag'] or v['her'] or v.get('sw') or v.get('tv')}) - gelijk
         print(f'Database verbonden: {len(rijen)} accounts geladen.' + (f' {vreemd} accounts horen bij een andere sleutel.' if vreemd else ''), flush=True)
 
     def _schrijf(self, c, rijen, weg, rondes, boten):

@@ -8,6 +8,7 @@ Elk toestel vraagt enkel de opdrachten die het nog niet heeft.
 """
 import collections, functools, json, random, re, secrets, threading, time, traceback, uuid, zlib
 
+import tekenlevels
 from tekenwoorden import WOORDEN
 
 S = None                                               # de spelserver, gekoppeld in server.py
@@ -71,6 +72,8 @@ class Spel:
         self.schoon()
 
     def schoon(self):
+        self.reik_uit()                                # wie nog niet stemde, wacht te lang
+        self.goeds, self.oogst, self.uitgereikt = {}, {}, False      # xp van dit spel, zie tekenlevels.py
         self.punten, self.getekend, self.geraden = {}, {}, {}
         self.nr, self.tekenaar, self.woord, self.keuze, self.niv = 0, None, '', [], 0
         self.ops, self.getallen, self.inkt, self.inkt_t = [], 0, INKT, 0
@@ -158,7 +161,7 @@ class Spel:
     def volgende(self):
         mee = self.mee()
         if len(mee) < 2 or not self.nog():
-            return self.slot()
+            return self.slot(uitgespeeld=not self.nog())
         laagst = min(self.getekend.get(p.id, 0) for p in mee)
         kan = [p for p in mee if self.getekend.get(p.id, 0) == laagst]
         kan = [p for p in kan if p.id != self.tekenaar] or kan
@@ -203,6 +206,8 @@ class Spel:
             for q in self.mee():                       # wie het woord bedacht, kon niet raden en krijgt wat de raders gemiddeld kregen
                 if q.prof in self.schrijvers and q.id != self.tekenaar:
                     self.geef(q.id, gemiddeld)
+                    self.scoor(q.id, 'bedacht')
+            self.scoor(self.tekenaar, 'teken', deel)
             self.geef(self.tekenaar, rond((8 * deel + 3 * over / INKT) * WAARDE[self.niv]))
         p = self.boot.spelers.get(self.tekenaar)
         if self.ops and p:
@@ -210,16 +215,75 @@ class Spel:
                                                           'ops': json.dumps(self.ops, separators=(',', ':'))}]
         self.fase, self.eind = 'toon', time.time() + TOON_TIJD
 
-    def slot(self):
+    def slot(self, uitgespeeld=False):
+        uit = self.fase == 'toon' and not self.nog()   # uitgespeeld, dus het telt voor de avondstand
         if self.fase in ('kies', 'teken'):
             self.woord = ''
         self.fase, self.eind = 'einde', 0
+        if uit:
+            aan = {p.id for p in self.mee()}
+            S.avond.tel(self.boot, 'tekenvijver', [(p, self.punten.get(p.id, 0)) for p in self.boot.spelers.values() if self.boot.speelt(p) and (p.id in aan or p.id in self.punten)])
         self.ruim_pot()
         if self.galerij:
             hoog = max(self.punten.values(), default=0)
             rijen = [(p.prof, self.punten.get(p.id, 0), self.geraden.get(p.id, 0), self.getekend.get(p.id, 0), 0 < hoog == self.punten.get(p.id, 0))
                      for p in self.boot.spelers.values() if p.id in self.punten or p.id in self.getekend]
             bewaar(self.boot.code, rijen)
+            self.verdeel(uitgespeeld, hoog)
+
+    # ---- Xp: telt stil mee en komt pas op het einde. Wie eerder van boord gaat, krijgt niets. ----
+    def scoor(self, wie, wat, deel=1):
+        n, xp = self.goeds.setdefault(wie, {}).get(wat, (0, 0))
+        self.goeds[wie][wat] = n + 1, xp + rond(tekenlevels.PUNTEN[wat][1] * deel)
+
+    def verdeel(self, uitgespeeld, hoog):
+        for p in self.boot.spelers.values():
+            if p.kijker or not (p.id in self.punten or p.id in self.getekend or p.id in self.gokt):
+                continue
+            if 0 < hoog == self.punten.get(p.id, 0):
+                self.scoor(p.id, 'win')
+            if uitgespeeld:
+                self.scoor(p.id, 'mee')
+            if self.goeds.get(p.id):
+                self.oogst[p.id] = {'van': tekenlevels.tv(S.PROFIELEN[p.prof])['xp'], 'bij': 0}
+                self.betaal(p, sum(xp for _, xp in self.goeds[p.id].values()))
+
+    def betaal(self, p, xp):
+        v = S.PROFIELEN[p.prof]
+        tekenlevels.verdien(v, xp)
+        self.oogst[p.id]['bij'] += xp
+        v['t'], self.cache = time.time(), (0, 0, [])
+        S.bewaar_scores(p.prof)
+
+    def stem(self, p, blad):
+        """Gouden Penseel: een stem per speler, niet voor jezelf. Zodra iedereen stemde, wordt het uitgereikt."""
+        if self.uitgereikt or not any(g['nr'] == blad and g['wie'] != p.id for g in self.galerij):
+            return
+        self.harten[p.id] = blad
+        if all(q.id in self.harten for q in self.mee() if any(g['wie'] != q.id for g in self.galerij)):
+            self.reik_uit()
+
+    def reik_uit(self):
+        if self.fase != 'einde' or self.uitgereikt or not self.harten:
+            return
+        self.uitgereikt, tel = True, collections.Counter(self.harten.values())
+        for wie in {g['wie'] for g in self.galerij if tel[g['nr']] == max(tel.values())}:
+            if wie in self.oogst and wie in self.boot.spelers:
+                self.scoor(wie, 'penseel')
+                self.betaal(self.boot.spelers[wie], tekenlevels.PUNTEN['penseel'][1])
+
+    def oogstbeeld(self, wie):
+        o = self.oogst[wie]
+        van, na = tekenlevels.niveau(o['van']), tekenlevels.niveau(o['van'] + o['bij'])
+        return {'bij': o['bij'], 'van': van['l'], 'na': na, 'nieuw': tekenlevels.tussen(van['l'], na['l']),
+                'rijen': [[tekst, *self.goeds[wie][k]] for k, (tekst, _) in tekenlevels.PUNTEN.items() if k in self.goeds[wie]]}
+
+    def draag(self, p, soort, sleutel):
+        v = S.PROFIELEN[p.prof]
+        if not tekenlevels.draag(v, soort, sleutel):
+            raise S.Fout('Dit heb je nog niet verdiend.')
+        v['t'], self.cache = time.time(), (0, 0, [])
+        S.bewaar_scores(p.prof)
 
     def tik(self):
         nu = time.time()
@@ -277,6 +341,9 @@ class Spel:
             self.geef(p.id, rond((4 + 6 * over + 2 * (not self.goed)) * WAARDE[self.niv]))
             self.goed[p.id] = self.winst[p.id]
             self.geraden[p.id] = self.geraden.get(p.id, 0) + 1
+            self.scoor(p.id, 'raad')
+            if len(self.goed) == 1:
+                self.scoor(p.id, 'eerst')
             self.tik()
             return 'goed'
         if bijna(g, juist):
@@ -327,14 +394,15 @@ class Spel:
         """Namen en kledij veranderen zelden: een toestel krijgt ze enkel als ze anders zijn dan wat het al heeft."""
         nu = time.time()
         if nu - self.cache[0] > 1:
-            rij = [[p.id, p.naam, p.dier, p.kleur, S.niveau(S.PROFIELEN[p.prof]), S.look(S.PROFIELEN[p.prof], p.dier), self.boot.speelt(p)] for p in self.boot.spelers.values() if not p.kijker]
+            rij = [[p.id, p.naam, p.dier, p.kleur, S.niveau(S.PROFIELEN[p.prof]), S.look(S.PROFIELEN[p.prof], p.dier), self.boot.speelt(p),
+                    tekenlevels.level(S.PROFIELEN[p.prof]), [tekenlevels.tv(S.PROFIELEN[p.prof])[k] for k in ('hoed', 'ding')]] for p in self.boot.spelers.values() if not p.kijker]
             self.cache = nu, zlib.crc32(json.dumps(rij).encode()), rij
         return self.cache[1:]
 
     def beeld(self, p, d):
         nu, b, tekent = time.time(), self.boot, p.id == self.tekenaar
         merk, lijst = self.lijst()
-        uit = {'aan': True, 'vaart': S.overstap.beeld(b, p), 'fase': self.fase, 'ik': p.id, 'host': b.host, 'baas': p.id == b.host, 'speelt': b.speelt(p), 'kijkt': p.kijker, 'beheer': p.beheer, 'code': b.code, 'boot': b.naam,
+        uit = {'aan': True, 'vaart': S.overstap.beeld(b, p), 'avond': S.avond.merk(b, p), 'fase': self.fase, 'ik': p.id, 'host': b.host, 'baas': p.id == b.host, 'speelt': b.speelt(p), 'kijkt': p.kijker, 'beheer': p.beheer, 'code': b.code, 'boot': b.naam,
                'inst': {**self.inst, 'mee': b.inst['mee']}, 'spel': self.id, 'nr': self.nr, 'nog': self.nog() if self.fase != 'lobby' else 0, 'over': max(0, self.eind - nu), 'merk': merk,
                'groot': any(b.actief(q) and not b.speelt(q) for q in b.spelers.values()),
                'slot': b.op_slot, 'ban': [x[:2] for x in b.ban] if p.id == b.host or p.beheer else [],
@@ -366,7 +434,13 @@ class Spel:
             uit['reden'], uit['schreef'] = self.reden, list(self.schrijvers.values())
         if self.fase == 'einde':
             tel = collections.Counter(self.harten.values())
-            uit.update(harten={k: n for k, n in tel.items()}, hart=self.harten.get(p.id), bladen=len(self.galerij))
+            uit.update(harten={k: n for k, n in tel.items()}, hart=self.harten.get(p.id), bladen=len(self.galerij), uitgereikt=self.uitgereikt)
+            hoger = {k: tekenlevels.niveau(o['van'] + o['bij'])['l'] for k, o in self.oogst.items()}
+            uit['hoger'] = [[k, l] for k, l in hoger.items() if l > tekenlevels.niveau(self.oogst[k]['van'])['l']]
+            if p.id in self.oogst:
+                uit['oogst'] = self.oogstbeeld(p.id)
+        if self.fase in ('lobby', 'einde') and not p.kijker:
+            uit['level'] = tekenlevels.stand(S.PROFIELEN[p.prof])
         return uit
 
 
@@ -437,9 +511,14 @@ def doe(actie, d, boot, p):
     elif actie == 'galerij':
         if spel.fase == 'einde':
             return {'spel': spel.id, 'galerij': list(spel.galerij)}
-    elif actie == 'hart':                              # Gouden Penseel: een stem per speler, niet voor jezelf
-        if spel.fase == 'einde' and boot.speelt(p) and any(g['nr'] == d.get('blad') and g['wie'] != p.id for g in spel.galerij):
-            spel.harten[p.id] = d['blad']
+    elif actie == 'hart':
+        if spel.fase == 'einde' and boot.speelt(p):
+            spel.stem(p, d.get('blad'))
+    elif actie in ('kast', 'draag'):                   # wat je met je level verdiende
+        if not p.kijker:
+            if actie == 'draag':
+                spel.draag(p, d.get('soort'), d.get('wat'))
+            extra['kast'] = tekenlevels.kast(S.PROFIELEN[p.prof])
     elif actie == 'record':
         return lees_record(p.prof)
     elif actie not in ('open', 'stand'):

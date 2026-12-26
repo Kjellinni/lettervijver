@@ -1,5 +1,5 @@
 """Speelt een avond over drie spellen na:  python test_avond.py"""
-import os, tempfile, time
+import json, os, tempfile, time
 
 os.environ['LV_SCORES'] = tempfile.mktemp()
 import server as S
@@ -144,4 +144,73 @@ assert len(s.avond.potjes) == 1
 A.neem_op(s, {**oud, 'id': 'later', 't': time.time()})      # maar een nieuwe die ginds begon wel
 assert s.avond.id == 'later'
 print('ok  afsluiten')
+
+# De tekeningen van de avond, de gekste en de beste Snoek
+s, ik = boot(3)
+t = S.tekenvijver.bij(s)
+s.naar, t.inst['lengte'] = S.tekenvijver.PAD, 1
+doe('teken_start', ik[0])
+while t.fase != 'einde':
+    if t.fase == 'kies':
+        t.kies(0)
+        maker = next(i for i in ik if i['id'] == t.tekenaar)
+        doe('teken_lijn', maker, nr=t.nr, van=0, ops=[['l', 1, 0], [10, 10, 500, 500], ['u'], ['l', 4, 2], [1, 2]])
+        if t.nr == 2:                                  # een tekening wordt geraden, de andere niet
+            for i in ik:
+                doe('teken_gok', i, tekst=t.toonwoord())
+        if t.fase == 'teken':
+            t.klaar('tijd')
+    else:
+        t.volgende()
+g = doe('galerij', ik[1])
+assert len(g['lijst']) == 3 and all(A.goede_ops(x['ops']) for x in g['lijst']) and sum(x['eigen'] for x in g['lijst']) == 1
+assert 'ops' not in doe('galerij', ik[1], heb=[x['id'] for x in g['lijst']])['lijst'][0]
+assert A.gekste(s.avond.tek)['id'] == g['lijst'][2]['id'] and g['lijst'][1]['goed'] == 2      # niemand lachte: het minst geraden
+mijn, ander = next(x for x in g['lijst'] if x['eigen'])['id'], g['lijst'][1]['id']
+lacher = next(i for i in ik if not next(x for x in doe('galerij', i)['lijst'] if x['id'] == ander)['eigen'])
+assert doe('lach', ik[1], wat=mijn, aan=True)['lach'][mijn] == [0, False]      # niet om je eigen tekening
+assert doe('lach', lacher, wat=ander, aan=True)['lach'][ander] == [1, True] == doe('lach', lacher, wat=ander, aan=True)['lach'][ander]
+assert A.gekste(s.avond.tek)['id'] == ander and doe('teken_stand', lacher)['beeld']['lach'][ander] == [1, True]
+if 'verslag' in doe('avond', ik[0]):
+    raise AssertionError('pas als de avond is afgesloten')
+sl = [A.sleutel(p) for p in s.spelers.values()]
+s.avond.namen.update((k, f'Speler {i}') for i, k in enumerate(sl))
+heen = {**A.pak(s.avond), 'snoeken': []}
+w = [k for k, _ in heen['wie']]
+heen['snoeken'] = [['sw1', w.index(sl[0]), 2, 1, 1], ['sw2', w.index(sl[1]), 4, 0, 0], ['sw3', w.index(sl[2]), 4, 1, 0], ['sw4', w.index(sl[0]), 0, 0, 1]]
+A.neem_op(s, heen)
+A.neem_op(s, heen)
+assert len(s.avond.snoeken) == 4 and A.pak(s.avond)['snoeken'] == heen['snoeken']
+v = doe('avondklaar', ik[0])['verslag']
+assert v['snoek'] == {'naam': 'Speler 2', 'wie': ik[2]['id'], 'hap': 4, 'won': 1, 'vrij': 0} and v['tekening']['n'] == 1
+m = doe('avond', ik[0])['merk']['v']
+doe('lach', lacher, wat=ander, aan=False)
+assert doe('avond', ik[0])['merk']['v'] != m           # de foto verandert mee
+doe('lach', lacher, wat=ander, aan=True)
+
+# De tekeningen reizen naar een server die herstartte, en vreemde tekeningen komen er niet in
+tek = json.loads(json.dumps(A.pak_tek(s.avond)))
+nieuw = S.nieuwe_sessie()
+nieuw.sleutel, nieuw.avond = 'z' * 20, A.lees(heen)
+O.VRAGEN.clear()
+stuur = lambda lijst, **k: O.tekeningen({'sleutel': 'z' * 20, 'avond': heen['id'], 'tekeningen': lijst, **k}, 'a')
+for fout in ([[*tek[0][:6], '[["x"]]', []]], [[*tek[0][:6], '[[5000,1]]', []]], [[*tek[0][:6], '{', []]], [[*tek[0][:6], '["l"]', []]], [[*tek[0][:4], 'a', 1, '[]', []]], [[*tek[0][:6], [], []]], [[1]], 7, None):
+    stuur(fout)
+    assert not nieuw.avond.tek, fout
+stuur(tek, avond='andere')
+stuur(tek, sleutel='y' * 20)
+assert not nieuw.avond.tek
+O.VRAGEN.clear()
+stuur(tek)
+stuur(tek)
+assert A.pak_tek(nieuw.avond) == tek
+nieuw.avond.hernoem(sl[0], 'nieuw')
+assert not any(sl[0] in (x['wie'], *x['lach']) for x in nieuw.avond.tek) and nieuw.avond.snoeken[0][1] == 'nieuw'
+# Een volle galerij gooit eerst weg waar niemand om lachte
+for i in range(A.TEKENINGEN + 5):
+    A.teken_bij(s, s.spelers[ik[0]['id']], 'vis', 1, 2, '[]')
+assert len(s.avond.tek) == A.TEKENINGEN and any(x['id'] == ander for x in s.avond.tek)
+doe('avondnieuw', ik[0])
+assert doe('galerij', ik[0])['lijst'] == []
+print('ok  tekeningen en verslag')
 print('Alles geslaagd')

@@ -33,6 +33,11 @@ Stille Waters draait op een eigen server. `overstap.py` regelt de overgang: de t
 De stand geeft geen xp, stappen of beloningen, en wordt niet bewaard: ze leeft zo lang als de boot. Ze reist mee via `POST /api/overstap`, met dezelfde vorm als in `lib/avond.js` van Stille Waters.
 Tijdens de onthulling in Lettervijver blijft de nieuwe stand verborgen.
 
+## Avondverslag en tekeningen van de avond
+Elke tekening uit Tekenvijver blijft de hele avond in de galerij (`galerij.js`). Je bewaart er een op je eigen toestel, en tikt op Grappig bij de gekste. Ze staan enkel in het geheugen van de server, zo lang als de boot, en verdwijnen bij een nieuwe avond.
+Sluit de host de avond af, dan maakt elk toestel zelf een foto om te delen (`verslag.js`): de winnaar, de gekste tekening (meest om gelachen, en anders het minst geraden) en de beste Snoek (meeste kikkers opgehapt in één spel, dan winnen, dan nooit gepakt worden).
+De tekeningen reizen mee naar Stille Waters en terug via `POST /api/tekeningen`, na de overstap. `verslag.js` staat daar ook, in `public/`: hou de twee gelijk.
+
 ## Level van Stille Waters
 `level.py` bewaart het level van Stille Waters bij een account, zodat een speler het op een andere gsm terugvindt. De spellen delen verder niets: geen xp, stappen of beloningen.
 

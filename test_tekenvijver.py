@@ -63,7 +63,7 @@ def begin(n=3, i=0, **kw):
 # Woorden
 alle = [a for lijst in T.WOORDEN for w in lijst for a in w.split('|')]
 assert len({S.schoon(a) for a in alle}) == len(alle) and not [a for a in alle if S.GROF.search(S.schoon(a))]
-assert all(len(x) >= 100 for x in T.WOORDEN)
+assert [len(x) >= n for x, n in zip(T.WOORDEN, (250, 500, 500))] == [True] * 3
 print('ok  woordenlijst', len(alle))
 
 # Boot en toegang
@@ -251,7 +251,7 @@ s, ik, sp = potboot(3, lijsten, tv=True)
 
 def ziet(i, mag):
     alle_antwoorden = json.dumps([S.verwerk('teken_open', i), stand(i, vanaf=0), S.verwerk('stand', i), S.verwerk('teken_galerij', i)])
-    assert {w for w in alles if w in alle_antwoorden} <= set(mag), (i['id'], mag)
+    assert {w for w in alles if w in alle_antwoorden} <= {m.split('|')[0] for m in mag}, (i['id'], mag)      # het woord zoals het geschreven is, zonder andere namen
 
 
 for i, x in zip(ik, lijsten):

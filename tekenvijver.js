@@ -258,7 +258,8 @@ function spel() {
   $('hostk').hidden = !mag(); $('sla').textContent = b.fase === 'toon' ? 'Meteen verder' : 'Tekening overslaan';
   schaal();
 }
-function maskHtml(m) { const w = [[]]; m.forEach(c => c === ' ' ? w.push([]) : w.at(-1).push(c)); return w.map(x => `<span>${x.map(c => c === null ? '<i></i>' : `<i class="v">${esc(c)}</i>`).join('')}</span>`).join('') }
+// Een lang woord krimpt, anders loopt het op een gsm onder de klok door
+function maskHtml(m) { const w = [[]]; m.forEach(c => c === ' ' ? w.push([]) : w.at(-1).push(c)); const n = Math.max(...w.map(x => x.length)); return w.map(x => `<span style="font-size:min(1em,calc((100vw - 125px)/${(n * .7).toFixed(1)}))">${x.map(c => c === null ? '<i></i>' : `<i class="v">${esc(c)}</i>`).join('')}</span>`).join('') }
 $('over').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { toon([523, 784]); doe('kies', { i: +b.dataset.i, nr: B.nr }) } };
 $('toonb').onclick = () => { tekenHier = !tekenHier; ses.set('tv-hier', tekenHier ? '1' : '0'); ops = []; opsNr = B.nr; leeg(); plan(0); spel() };
 $('sla').onclick = () => doe('verder', { nr: B.nr });

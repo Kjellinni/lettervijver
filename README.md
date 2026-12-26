@@ -35,7 +35,11 @@ Tijdens de onthulling in Lettervijver blijft de nieuwe stand verborgen.
 ## Level van Stille Waters
 `level.py` bewaart het level van Stille Waters bij een account, zodat een speler het op een andere gsm terugvindt. De spellen delen verder niets: geen xp, stappen of beloningen.
 
+## Levels van Tekenvijver
+In Tekenvijver verdien je xp met goed raden en goed tekenen (`tekenlevels.py`). Om de 5 levels is er een hoed of tekengerief (`tekenlevels.js`), enkel te zien in Tekenvijver. Het staat in het vakje `tv` van je account, los van de levels en beloningen van de andere spellen.
+
 ## Testen
+- `python test_tekenlevels.py`: xp, levels en beloningen van Tekenvijver, met `TEST_DB` ook het bewaren.
 - `python test_level.py`: het level van Stille Waters bewaren.
 - `python test_avond.py`: de avondstand over de drie spellen.
 - `python test_overstap.py`: van spel wisselen, ook naar een nagebootste andere server.

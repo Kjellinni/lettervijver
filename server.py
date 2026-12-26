@@ -8,13 +8,13 @@ from bisect import bisect_left
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
-import avond, dieptes, level, overstap, tekenvijver
+import avond, dieptes, level, overstap, tekenlevels, tekenvijver
 
 MAP = os.path.dirname(os.path.abspath(__file__))
 BESTAND = {'/': ('index.html', 'text/html; charset=utf-8'), '/qrcode.js': ('qrcode.js', 'text/javascript; charset=utf-8'),
            '/tekenvijver': ('tekenvijver.html', 'text/html; charset=utf-8'), '/tekenvijver.js': ('tekenvijver.js', 'text/javascript; charset=utf-8'), '/wissel.js': ('wissel.js', 'text/javascript; charset=utf-8'),
            '/avond.js': ('avond.js', 'text/javascript; charset=utf-8'),
-           '/hoekqr.js': ('hoekqr.js', 'text/javascript; charset=utf-8'),
+           '/tekenlevels.js': ('tekenlevels.js', 'text/javascript; charset=utf-8'), '/hoekqr.js': ('hoekqr.js', 'text/javascript; charset=utf-8'),
            '/figuren.js': ('index.html', 'text/javascript; charset=utf-8')}
 DIEPBYTES = json.dumps(dieptes.GEGEVENS, ensure_ascii=False, separators=(',', ':')).encode()
 MAX_SPELERS, AFTEL, WEG_NA, HOST_WEG = 100, 4, 20, 90
@@ -219,7 +219,7 @@ WERELDEN = {'vijver': ('Lelievijver', 'rondes', 0, 'Vanaf het begin beschikbaar'
             'schat': ('Schatkamer', 'opdr', 5, 'Haal 5 dag- of weekuitdagingen')}
 LEEG = {'naam': '', 'dier': 'eend', 'kleur': 0, 'woorden': 0, 'punten': 0, 'tijd': 0, 'rondes': 0, 'winst': 0, 'reeks': 0,
         'topreeks': 0, 'verslagen': 0, 'tegen': 0, 'langste': '', 'schelpen': 0, 'dag': None, 'week': None, 'tel': None, 'thema': 'vijver',
-        'open': None, 'mijl': [], 'beloond': 0, 'keuzes': 0, 'eigen': [], 'diep': 0, 'basis': 0, 'her': 0, 'sw': None}      # sw: het level in Stille Waters, zie level.py
+        'open': None, 'mijl': [], 'beloond': 0, 'keuzes': 0, 'eigen': [], 'diep': 0, 'basis': 0, 'her': 0, 'sw': None, 'tv': None}      # sw: het level in Stille Waters, zie level.py. tv: dat in Tekenvijver, zie tekenlevels.py
 
 
 def vul_aan(v):
@@ -252,7 +252,7 @@ def bewaar_scores(*codes):
         OPSLAG.bewaar(codes)
     try:
         with open(SCOREBESTAND + '.tmp', 'w', encoding='utf-8') as f:
-            json.dump({c: v for c, v in PROFIELEN.items() if v['schelpen'] or v['rondes'] or v['dag'] or v['her'] or v['sw']}, f, ensure_ascii=False)
+            json.dump({c: v for c, v in PROFIELEN.items() if v['schelpen'] or v['rondes'] or v['dag'] or v['her'] or v['sw'] or v['tv']}, f, ensure_ascii=False)
         os.replace(SCOREBESTAND + '.tmp', SCOREBESTAND)
     except OSError as e:
         print('Scores bewaren lukte niet:', e, flush=True)
@@ -539,7 +539,7 @@ def vergeet(code):                                     # stond in de database al
         GEWIST.add(code)
 
 
-BLIJFT = ('id', 'naam', 'kleur', 'woorden', 'punten', 'tijd', 'rondes', 'winst', 'reeks', 'topreeks', 'verslagen', 'tegen', 'langste', 'sw')
+BLIJFT = ('id', 'naam', 'kleur', 'woorden', 'punten', 'tijd', 'rondes', 'winst', 'reeks', 'topreeks', 'verslagen', 'tegen', 'langste', 'sw', 'tv')
 
 
 def begin_opnieuw(v):
@@ -557,14 +557,23 @@ def versheid(v):
 
 def neem_over(code, v):
     oud = PROFIELEN.get(code)
-    if code not in GEWIST and not (OPSLAG and OPSLAG.is_gewist(code)) and (oud is None or versheid(v) > versheid(oud)):
+    if code in GEWIST or OPSLAG and OPSLAG.is_gewist(code):
+        return
+    tv = tekenlevels.beste(v.get('tv'), oud and oud['tv'])
+    if oud is None or versheid(v) > versheid(oud):
         if oud is None:
             PROFIELEN[code] = vul_aan(v)
         else:                                          # zelfde object houden: lopende spelers verwijzen ernaar
             sw = level.beste(oud['sw'], v.get('sw'))
             oud.clear()
-            oud.update(vul_aan({**v, 'sw': sw}))
+            oud.update(vul_aan({**v, 'sw': sw, 'tv': tv}))
+            if tv != v.get('tv'):                      # samengevoegd: nieuwer dan elk van de twee, zodat het ook bewaard wordt
+                oud['t'] = time.time()
         if OPSLAG:                                     # kwam het van een toestel, dan staat het voortaan ook in de database
+            OPSLAG.bewaar([code])
+    elif tv and tv['xp'] > (oud['tv'] or {'xp': 0})['xp']:      # een oudere kopie met meer xp voor Tekenvijver: enkel die xp telt
+        oud['tv'], oud['t'] = tekenlevels.beste(oud['tv'], tv), time.time()
+        if OPSLAG:
             OPSLAG.bewaar([code])
 
 

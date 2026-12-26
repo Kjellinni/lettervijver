@@ -1,7 +1,7 @@
 // Tekenvijver in de browser. De poppetjes, $ en esc komen uit /figuren.js, dus uit index.html.
-const KL = ['#fdf8ec', '#14283a', '#8a97a0', '#8a5a34', '#e0342f', '#f58a1f', '#ffd02e', '#3aa655', '#1f6b45', '#8fd0f0', '#2f7fd0', '#8a4fc9', '#f48fb8'];
+const { KL } = Verslag;                                // dezelfde kleuren en diktes als in de galerij en het avondverslag
 const KLN = ['Gom', 'Zwart', 'Grijs', 'Bruin', 'Rood', 'Oranje', 'Geel', 'Groen', 'Donkergroen', 'Lichtblauw', 'Blauw', 'Paars', 'Roze'];
-const DIK = [8, 18, 40], KOST = [1, 1.5, 2.5], INKT = 12000, BIJ = 120, STIP = 12;
+const { DIK } = Verslag, KOST = [1, 1.5, 2.5], INKT = 12000, BIJ = 120, STIP = 12;
 const lok = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch { } } };
 const ses = { get: k => { try { return sessionStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v) } catch { } } };
 let ik = null, B = null, spelers = [], eind = 0, ooit = false, wk = 0, tekenHier = ses.get('tv-hier') === '1';
@@ -110,14 +110,15 @@ Spellen.start({
   async wissel(spel, stop) { try { const j = await api('wissel', { spel, stop }); if (j.wacht) return void await doe('stand'); location.replace(j.naar + '?s=' + ik.code) } catch (e) { return e.spel ? e.message : 'Geen verbinding. Probeer het zo nog eens.' } },
   weg: verlaat
 });
-Avond.start({ api, stand: () => B?.aan && ({ ik: B.ik, baas: mag(), kijkt: B.kijkt, loopt: B.fase !== 'lobby' && B.fase !== 'einde' }), pop: i => poppetje(wie(i)) });
+Avond.start({ api, stand: () => B?.aan && ({ ik: B.ik, baas: mag(), kijkt: B.kijkt, loopt: B.fase !== 'lobby' && B.fase !== 'einde' }), pop: i => wie(i) && poppetje(wie(i)), letter: 'Caveat Brush', filters: FILTERS });
+Galerij.start({ api, stand: () => B?.aan && { kijkt: B.kijkt } });
 async function verlaat(naar = '/') { await api('weg').catch(() => { }); ik = null; ses.set('lv-ik', null); location.replace(naar) }
 
 // ---- Menu: wat in Lettervijver onder Meer staat, ook hier ----
 let blz = '', zeker = '', qrU = '';
 const bezigNu = () => ['kies', 'teken', 'toon'].includes(B.fase), knopM = (k, t, c = '') => `<button type="button" data-m="${k}" class="${c}">${t}</button>`;
 const MENU = {
-  '': ['Menu', () => `<div class="mk">${knopM('nodig', 'Uitnodigen')}${B.kijkt ? '' : knopM('naam', 'Naam en dier') + knopM('level', 'Mijn level')}${mag() ? knopM('spelers', 'Spelers beheren') : ''}${knopM('uitleg', 'Zo werkt het')}<button type="button" data-avond="1">Avondstand</button>${knopM('spellen', 'Alle spellen')}${mag() && B.fase !== 'lobby' ? zeker === 'lobby' ? `<div class="br9"><span class="nm">Het spel stopt voor iedereen.</span>${knopM('lobbyja', 'Ja, stoppen', 'ja')}${knopM('nee', 'Nee')}</div>` : knopM('lobby', 'Terug naar de lobby') : ''}${zeker === 'weg' ? `<div class="br9"><span class="nm">${B.baas ? 'Jij gaat van boord, en iemand anders wordt host.' : 'Jij gaat van boord. De anderen spelen verder.'}</span>${knopM('wegja', 'Ja, verlaten', 'ja')}${knopM('nee', 'Nee')}</div>` : knopM('weg', 'Spel verlaten', 'rood')}</div>`],
+  '': ['Menu', () => `<div class="mk">${knopM('nodig', 'Uitnodigen')}${B.kijkt ? '' : knopM('naam', 'Naam en dier') + knopM('level', 'Mijn level')}${mag() ? knopM('spelers', 'Spelers beheren') : ''}${knopM('uitleg', 'Zo werkt het')}<button type="button" data-avond="1">Avondstand</button><button type="button" data-galerij="1">Tekeningen van de avond</button>${knopM('spellen', 'Alle spellen')}${mag() && B.fase !== 'lobby' ? zeker === 'lobby' ? `<div class="br9"><span class="nm">Het spel stopt voor iedereen.</span>${knopM('lobbyja', 'Ja, stoppen', 'ja')}${knopM('nee', 'Nee')}</div>` : knopM('lobby', 'Terug naar de lobby') : ''}${zeker === 'weg' ? `<div class="br9"><span class="nm">${B.baas ? 'Jij gaat van boord, en iemand anders wordt host.' : 'Jij gaat van boord. De anderen spelen verder.'}</span>${knopM('wegja', 'Ja, verlaten', 'ja')}${knopM('nee', 'Nee')}</div>` : knopM('weg', 'Spel verlaten', 'rood')}</div>`],
   nodig: ['Uitnodigen', () => `<div id="mqr">${$('qr').innerHTML}</div><p class="mid"><b class="hw" style="font-size:44px;letter-spacing:.12em">${B.code}</b><br>${esc($('lurl').textContent)}</p><div class="mk">${knopM('kopie', 'Kopieer link')}<a href="https://wa.me/?text=${encodeURIComponent('Teken mee in Tekenvijver: ' + qrU)}" target="_blank" rel="noopener">Deel via WhatsApp</a></div>`],
   naam: ['Naam en dier', () => { const p = wie(B.ik) || {}, eigen = (lok.get('lv-eigen') || '').split(',').filter(Boolean); return `<label for="mnaam">Jouw naam</label><input id="mnaam" maxlength="16" autocomplete="off" value="${esc(p.naam || '')}"><div class="dieren">${['eend', 'kikker', 'vis', 'slak', 'schildpad', 'zwaan', ...eigen].map(d => `<button type="button" data-dier="${esc(d)}" aria-label="${esc(d)}" aria-pressed="${d === p.dier}">${poppetje({ dier: d, kleur: p.kleur || 0 })}</button>`).join('')}</div>${knopM('naamok', 'Bewaren', 'main')}` }],
   level: ['Mijn level', () => kastBeeld()],
@@ -381,14 +382,15 @@ function einde() {
   hartjes();
 }
 async function haalGalerij() {
-  const j = await doe('galerij'); if (!j?.galerij) { gal.id = ''; return } gal.l = j.galerij.map(g => ({ ...g, ops: JSON.parse(g.ops) }));
-  zet('gal', gal.l.map(g => `<figure data-nr="${g.nr}"><canvas width="440" height="440" role="img" aria-label="Tekening van ${esc(g.naam)}: ${esc(g.woord)}"></canvas><figcaption><span class="hw">${esc(g.woord)}</span><span>${esc(g.naam)}, ${g.goed} keer geraden</span><button data-hart="${g.nr}"></button></figcaption></figure>`).join(''));
+  const j = await doe('galerij'); if (!j?.galerij) { gal.id = ''; return } gal.l = j.galerij.map(g => ({ ...g, ops: JSON.parse(g.ops), eigen: g.wie === B.ik })); Galerij.ken(gal.l);
+  zet('gal', gal.l.map(g => `<figure data-nr="${g.nr}"><canvas width="440" height="440" role="img" aria-label="Tekening van ${esc(g.naam)}: ${esc(g.woord)}"></canvas><figcaption><span class="hw">${esc(g.woord)}</span><span>${esc(g.naam)}, ${g.goed} keer geraden</span><button data-hart="${g.nr}"></button>${Galerij.knoppen(g)}</figcaption></figure>`).join(''));
   $$('#gal canvas').forEach((c, i) => { const b = new Blad(c.getContext('2d')); b.alles(); for (const o of gal.l[i].ops) b.doe(o) }); hartjes()
 }
 function hartjes() {
   const h = B.harten || {}, hoog = Math.max(0, ...Object.values(h)), eigen = (gal.l || []).filter(g => g.wie === B.ik).length;
   $('egt').textContent = B.uitgereikt ? 'Het Gouden Penseel is uitgereikt.' : B.speelt ? (gal.l?.length > eigen ? 'Welke tekening is de mooiste? Geef één stem voor het Gouden Penseel.' : '') : 'Stem op je gsm voor het Gouden Penseel.';
-  $$('#gal figure').forEach(f => { const nr = +f.dataset.nr, g = gal.l.find(x => x.nr === nr), n = h[nr] || 0, k = f.querySelector('button'); f.classList.toggle('best', n > 0 && n === hoog); k.setAttribute('aria-pressed', B.hart === nr); k.disabled = !B.speelt || g.wie === B.ik || B.uitgereikt; k.textContent = `${n > 0 && n === hoog ? 'Gouden Penseel: ' : ''}${n} ${n === 1 ? 'stem' : 'stemmen'}` })
+  Galerij.tel(B.lach);
+  $$('#gal figure').forEach(f => { const nr = +f.dataset.nr, g = gal.l.find(x => x.nr === nr), n = h[nr] || 0, k = f.querySelector('[data-hart]'); f.classList.toggle('best', n > 0 && n === hoog); k.setAttribute('aria-pressed', B.hart === nr); k.disabled = !B.speelt || g.wie === B.ik || B.uitgereikt; k.textContent = `${n > 0 && n === hoog ? 'Gouden Penseel: ' : ''}${n} ${n === 1 ? 'stem' : 'stemmen'}` })
 }
 $('gal').onclick = e => { const b = e.target.closest('[data-hart]'); if (b) { toon([659, 880]); doe('hart', { blad: +b.dataset.hart }) } };
 

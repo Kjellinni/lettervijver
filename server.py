@@ -14,6 +14,7 @@ MAP = os.path.dirname(os.path.abspath(__file__))
 BESTAND = {'/': ('index.html', 'text/html; charset=utf-8'), '/qrcode.js': ('qrcode.js', 'text/javascript; charset=utf-8'),
            '/tekenvijver': ('tekenvijver.html', 'text/html; charset=utf-8'), '/tekenvijver.js': ('tekenvijver.js', 'text/javascript; charset=utf-8'), '/wissel.js': ('wissel.js', 'text/javascript; charset=utf-8'),
            '/boot.js': ('boot.js', 'text/javascript; charset=utf-8'),
+           '/verslag.js': ('verslag.js', 'text/javascript; charset=utf-8'), '/galerij.js': ('galerij.js', 'text/javascript; charset=utf-8'),
            '/avond.js': ('avond.js', 'text/javascript; charset=utf-8'),
            '/tekenlevels.js': ('tekenlevels.js', 'text/javascript; charset=utf-8'), '/hoekqr.js': ('hoekqr.js', 'text/javascript; charset=utf-8'),
            '/figuren.js': ('index.html', 'text/javascript; charset=utf-8')}
@@ -1698,6 +1699,8 @@ def verwerk(actie, d):
             s.over = None
     if actie in ('avond', 'avondklaar', 'avondverder', 'avondnieuw'):
         return avond.doe(actie, s, p)
+    if actie in ('galerij', 'lach'):
+        return avond.doe_tek(actie, s, p, d)
     if actie.startswith('teken_'):
         return tekenvijver.verwerk(actie[6:], d, s, p)
     if s.naar and actie == 'start':
@@ -1994,14 +1997,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.beheer()
         try:
             n = int(self.headers.get('Content-Length', 0))
-            if not 0 <= n <= (65536 if self.path == '/api/overstap' else 16384):      # met een boot reist ook de avondstand mee
+            if not 0 <= n <= {'/api/overstap': 65536, '/api/tekeningen': 4000000}.get(self.path, 16384):      # met een boot reizen ook de avondstand en de tekeningen mee
                 self.close_connection = True
                 return self.stuur(413, b'{"fout":"Te groot"}')
             d = json.loads(self.rfile.read(n) or b'{}')
             if not isinstance(d, dict) or not self.path.startswith('/api/'):
                 raise ValueError
             with SLOT:
-                uit, code = overstap.ontvang(d, self.adres(), self.basis()) if self.path == '/api/overstap' else verwerk(self.path[5:], d), 200
+                uit = overstap.ontvang(d, self.adres(), self.basis()) if self.path == '/api/overstap' else overstap.tekeningen(d, self.adres()) if self.path == '/api/tekeningen' else verwerk(self.path[5:], d)
+                code = 200
             if callable(uit):
                 uit = uit()
         except Fout as e:

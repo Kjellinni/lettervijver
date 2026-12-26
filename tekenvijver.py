@@ -211,8 +211,9 @@ class Spel:
             self.geef(self.tekenaar, rond((8 * deel + 3 * over / INKT) * WAARDE[self.niv]))
         p = self.boot.spelers.get(self.tekenaar)
         if self.ops and p:
-            self.galerij = [*self.galerij[-GALERIJ + 1:], {'nr': self.nr, 'wie': p.id, 'naam': p.naam, 'woord': self.toonwoord(), 'goed': len(self.goed),
-                                                          'ops': json.dumps(self.ops, separators=(',', ':'))}]
+            ops, van = json.dumps(self.ops, separators=(',', ':')), 0 if reden in ('over', 'weg') else max(len(self.goed), len(self.raders()))
+            self.galerij = [*self.galerij[-GALERIJ + 1:], {'id': S.avond.teken_bij(self.boot, p, self.toonwoord(), len(self.goed), van, ops), 'nr': self.nr, 'wie': p.id, 'naam': p.naam, 'woord': self.toonwoord(), 'goed': len(self.goed),
+                                                          'ops': ops}]
         self.fase, self.eind = 'toon', time.time() + TOON_TIJD
 
     def slot(self, uitgespeeld=False):
@@ -435,6 +436,8 @@ class Spel:
         if self.fase == 'einde':
             tel = collections.Counter(self.harten.values())
             uit.update(harten={k: n for k, n in tel.items()}, hart=self.harten.get(p.id), bladen=len(self.galerij), uitgereikt=self.uitgereikt)
+            mijn = {g['id'] for g in self.galerij}
+            uit['lach'] = S.avond.lachers([x for x in b.avond.tek if x['id'] in mijn], None if p.kijker else S.avond.sleutel(p))
             hoger = {k: tekenlevels.niveau(o['van'] + o['bij'])['l'] for k, o in self.oogst.items()}
             uit['hoger'] = [[k, l] for k, l in hoger.items() if l > tekenlevels.niveau(self.oogst[k]['van'])['l']]
             if p.id in self.oogst:

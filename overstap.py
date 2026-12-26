@@ -3,6 +3,7 @@
 Enkel de twee servers praten met elkaar, via POST /api/overstap. Elke gsm krijgt daarna haar eigen link.
   vraag     {spel, boot, sleutel, avond, spelers: [{id, naam, host, koppel, avond}]}      koppel: zie level.py, avond: zie avond.py
   antwoord  {links: [...], scherm}   links in de volgorde van spelers, scherm voor een groot scherm
+De tekeningen van de avond volgen apart, via POST /api/tekeningen: {sleutel, avond, tekeningen}, zie avond.py. Lukt dat niet, dan vaart de boot gewoon zonder.
 De sleutel van een boot gaat nooit naar een gsm. Wie ze niet kent, opent geen bestaande boot.
 """
 import collections, hmac, json, os, re, secrets, threading, time, urllib.error, urllib.request
@@ -34,10 +35,11 @@ def vertrek(s, spel):
     mee = sorted((p for p in s.spelers.values() if not p.kijker and nu - p.gezien < HIER), key=lambda p: p.id != s.host)
     vraag = {'spel': spel, 'boot': s.code, 'sleutel': s.sleutel, 'avond': avond.pak(s.avond), 'spelers': [{'id': p.id, 'naam': p.naam, 'host': p.id == s.host, 'koppel': level.koppel(p.prof), 'avond': avond.sleutel(p)} for p in mee]}
     s.over = {'stap': 'bezig', 'spel': spel, 't': nu}
-    threading.Thread(target=_haal, args=(s, s.over, vraag), daemon=True).start()
+    tek = {'sleutel': s.sleutel, 'avond': s.avond.id, 'tekeningen': avond.pak_tek(s.avond)}
+    threading.Thread(target=_haal, args=(s, s.over, vraag, tek), daemon=True).start()
 
 
-def _haal(s, over, vraag):
+def _haal(s, over, vraag, tek):
     basis, tot, fout = ANDER[over['spel']], time.time() + GEDULD, ''
     nieuw = None
     while not nieuw and not fout:
@@ -71,6 +73,11 @@ def _haal(s, over, vraag):
     with S.SLOT:
         if s.over is over:                             # niet intussen afgebroken
             s.over = {**over, 't': time.time(), **({'stap': 'weg', **nieuw} if nieuw else {'stap': 'fout', 'tekst': fout})}
+    if nieuw and tek['tekeningen']:
+        try:
+            OPEN.open(urllib.request.Request(basis + '/api/tekeningen', json.dumps(tek).encode(), {'Content-Type': 'application/json', 'User-Agent': 'spelletjeskast'}), timeout=60).close()
+        except (OSError, ValueError):                  # een oudere versie ginds kent dit nog niet
+            print('De tekeningen van de avond konden niet mee.', flush=True)
 
 
 def veilig(link, basis):
@@ -136,6 +143,17 @@ def ontvang(d, adres, basis):
                 s.host = p.id
         links.append(_link(s, basis, wie=p.id if p else None, naam=str(x.get('naam') or '')[:16], host=x.get('host') is True and not p, avond=str(x.get('avond') or '')[:60]))
     return {'links': links, 'scherm': _link(s, basis, wie=None, naam='', host=False, kijker=True)}
+
+
+def tekeningen(d, adres):
+    """De tekeningen van een boot die net terugkwam."""
+    druk(adres)
+    sleutel = d.get('sleutel')
+    if isinstance(sleutel, str) and 16 <= len(sleutel) <= 200:
+        for s in S.SESSIES.values():
+            if s.sleutel and hmac.compare_digest(s.sleutel.encode(), sleutel.encode('utf-8', 'replace')):
+                avond.neem_tek(s, d)
+    return {}
 
 
 def _link(s, basis, **wat):

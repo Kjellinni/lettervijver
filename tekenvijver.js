@@ -218,12 +218,20 @@ function lobby() {
   $('lpu').textContent = B.pot && B.inst.niveau !== 2 ? 'De pot blijft nu dicht. De host kiest bij Woorden voor Onze eigen woorden om eruit te tekenen.' : !B.speelt ? 'Steek op je gsm woorden in de pot.' : n0 ? `${n0} van jou. Niemand ziet welke.` : 'Schrijf zelf wat er getekend wordt.';
   maakQr(); $('lcode').textContent = B.code;
   const n = B.stand.filter(s => s[2] && wie(s[0])?.speelt).length;
-  $('ln').textContent = `${B.boot}: ${n} ${n === 1 ? 'speler' : 'spelers'}`; zet('lsp', rijen({ vast: 1, host: 1 })); $('begin').hidden = !mag(); $('begin').disabled = n < 2;
+  $('ln').textContent = `Aan boord: ${n} ${n === 1 ? 'speler' : 'spelers'}`; boot(); $('begin').hidden = !mag(); $('begin').disabled = n < 2;
   $('lt').textContent = n < 2 ? 'Er zijn minstens 2 spelers nodig. Laat iemand de code scannen.' : mag() ? 'Start maar wanneer iedereen er is.' : 'Wachten tot de host start.';
   zet('linst', KEUS.filter(k => k[0] !== 'mee' || B.baas).map(([k, t, l]) => `<div class="kol" style="gap:6px"><span>${t}</span><div class="keus" role="group" aria-label="${t}">${l.map(([v, x]) => `<button data-k="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${B.inst[k] === v}" ${mag() ? '' : 'disabled'}>${x}</button>`).join('')}</div></div>`).join(''));
   $('llevel').hidden = !B.level; if (B.level) { zet('llv', xpBalk(B.level) + straks(B.level.volgend)); $('lkast').hidden = B.level.l < 5 }
   if (!recordOk && B.speelt) { recordOk = true; record('lrec') }
 }
+// Op een breed scherm vult de boot het beeld, met onderaan plaats voor de startknop
+function boot() {
+  bootBeeld($('lsp'), {
+    naam: B.boot, hoogte: innerWidth > 800 ? () => innerHeight - $('lsp').getBoundingClientRect().top - scrollY - 150 : null,
+    lijst: B.stand.map(s => [wie(s[0]), s[2]]).filter(([p]) => p?.speelt).map(([p, aan]) => ({ id: p.id, naam: p.naam, svg: poppetje(p), host: p.id === B.host, ik: p.id === B.ik, uit: !aan, hoed: !!(p.look?.[0] || p.niv || p.tv), sub: p.level ? `level ${p.level}` : '' }))
+  });
+}
+addEventListener('resize', () => { if (B?.aan && B.fase === 'lobby' && !$('lobby').hidden) boot() });
 async function record(id) { const r = (await doe('record'))?.record; $(id).textContent = r?.spellen ? `Jouw Tekenvijver: ${r.spellen} ${r.spellen === 1 ? 'spel' : 'spellen'}, ${r.gewonnen} gewonnen, ${r.geraden} woorden geraden. Beste score: ${r.best}.` : '' }
 $('linst').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { toon([523]); doe('inst', { naam: b.dataset.k, waarde: JSON.parse(b.dataset.v) }) } };
 $('begin').onclick = $('weer').onclick = () => { toon([392, 523, 659]); doe('start') }; $('lob').onclick = () => doe('lobby');

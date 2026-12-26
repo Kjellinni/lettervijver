@@ -30,7 +30,7 @@ def boot(n):
 
 def letters(s, ik, scores):
     """Een spel Lettervijver van een ronde, met deze punten."""
-    s.inst['rondes'] = 1
+    s.stem, s.inst['spel'], s.inst['rondes'] = None, 'klassiek', 1      # anders kiest een stemming soms een andere spelvorm
     doe('start', ik[0])
     for i, n in zip(ik, scores):
         s.spelers[i['id']].woorden = {f'woord{k}': 1 for k in range(n)}

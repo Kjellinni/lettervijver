@@ -24,8 +24,9 @@ header{display:flex;align-items:center;gap:8px}header h1{flex:1;white-space:nowr
 .keus{display:flex;flex-wrap:wrap;gap:6px}.keus button{min-height:44px;padding:0 14px;background:#ffffff14}.keus [aria-pressed=true]{background:var(--schuim);color:var(--inkt)}.keus button:disabled{opacity:1;cursor:default}.keus button:disabled[aria-pressed=false]{display:none}
 .dieren{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.dieren button{padding:4px;min-height:0;aspect-ratio:1;background:#ffffff14}.dieren svg{width:100%;height:100%;background:none;padding:0;border-radius:0}.dieren [aria-pressed=true]{background:var(--schuim)}
 #lobby{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px}#qr{background:#fff;border-radius:16px;padding:10px;width:min(100%,300px)}#qr svg{display:block;width:100%;height:auto}#lcode{font-size:58px;letter-spacing:.12em;margin-right:-.12em}
+#lboot{--golf:var(--rand);display:grid;gap:8px}#lboot .kijkt{color:var(--zacht)}@media(min-width:801px){#lobby{grid-template-columns:minmax(0,1fr) minmax(0,2.1fr)}#lboot{order:-1}}
 #lspel ol{margin:0;padding-left:1.3em;display:grid;gap:4px;color:var(--zacht)}
-@media(max-width:800px){#lobby{grid-template-columns:minmax(0,1fr)}#lqr{grid-template-columns:132px minmax(0,1fr);gap:2px 16px;padding:12px;order:1;justify-items:start;text-align:left;align-content:center}#lqr #qr{grid-row:1/4;width:132px;padding:6px;border-radius:12px}#lqr h2{font-size:26px;align-self:end}#lcode{font-size:44px}#lurl{font-size:14px;overflow-wrap:anywhere;align-self:start}#lobby>.kol{display:contents}#lobby #lstart,#lobby #lpot{order:0}#lobby .vak{order:2}#lobby #lqr{order:1}#lrec{order:3}}
+@media(max-width:800px){#lobby{grid-template-columns:minmax(0,1fr)}#lqr{grid-template-columns:132px minmax(0,1fr);gap:2px 16px;padding:12px;order:1;justify-items:start;text-align:left;align-content:center}#lqr #qr{grid-row:1/4;width:132px;padding:6px;border-radius:12px}#lqr h2{font-size:26px;align-self:end}#lcode{font-size:44px}#lurl{font-size:14px;overflow-wrap:anywhere;align-self:start}#lobby>.kol{display:contents}#lobby #lstart,#lobby #lpot{order:0}#lobby .vak{order:2}#lobby #lqr{order:1}#lobby #lboot{order:-1}#lrec{order:3}}
 #lpot{grid-template-columns:84px minmax(0,1fr);align-items:center}#lpk{grid-column:1/-1;min-height:54px;background:var(--schuim);color:var(--inkt);font-size:19px}
 #schrijf{display:grid;gap:14px;width:min(100%,620px);margin:0 auto}#pf{display:flex;gap:8px}#pf input{flex:1}#pf button{background:var(--schuim);color:var(--inkt);min-height:54px}#pl li{padding:4px 6px 4px 18px}#pl .nm{font:400 24px/1.2 "Caveat Brush",Nunito,system-ui,sans-serif}#pl button{min-height:44px}
 /* Tijdens het tekenen */
@@ -75,7 +76,7 @@ dialog#md{border:0;padding:18px;border-radius:26px;background:var(--diep);color:
  <div class="vak mid" id="lqr"><h2>Scan en teken mee</h2><div id="qr"></div><b id="lcode" class="hw"></b><span id="lurl" class="zeg"></span></div>
  <div class="kol"><div class="vak mid" id="lstart"><p id="lt" role="status"></p><button class="main" id="begin">Start</button></div>
   <div class="vak" id="lpot"><svg id="lpotje" viewBox="0 0 120 116" width="84" aria-hidden="true"><g fill="#fdf8ec" stroke="#14283a" stroke-width="2"><path class="br" d="M32 84l24-6 4 14-24 6z"/><path class="br" d="M62 82l24 4-3 14-24-4z"/><path class="br" d="M36 64l24 5-3 14-24-5z"/><path class="br" d="M62 66l24-7 4 14-24 7z"/><path class="br" d="M34 48l24-5 3 14-24 5z"/><path class="br" d="M62 46l24 4-2 14-24-4z"/></g><path d="M34 24h52v10q14 6 14 22v40q0 14-14 14H34q-14 0-14-14V56q0-16 14-22z" fill="#a5e6d533" stroke="#a5e6d5" stroke-width="4" stroke-linejoin="round"/><path d="M30 18h60" stroke="#ffc93c" stroke-width="9" stroke-linecap="round"/></svg><div><h3 id="lpt"></h3><p class="zeg" id="lpu"></p></div><button id="lpk"></button></div>
-  <div class="vak"><h3 id="ln"></h3><ul class="sp" id="lsp"></ul></div>
+  <div id="lboot"><h3 id="ln"></h3><div id="lsp"></div></div>
   <div class="vak" id="linst"></div>
   <div class="vak" id="lspel"><h3>Zo werkt het</h3><ol><li>Om de beurt teken je een woord. Je kiest uit drie: moeilijker is meer punten waard.</li><li>Je inkt raakt op terwijl je tekent, en komt traag terug. Dikke lijnen kosten meer. Wat overblijft, geeft bonuspunten.</li><li>De anderen typen wat ze zien. Hoe sneller juist, hoe meer punten. De eerste krijgt extra.</li><li>Letters en cijfers tekenen mag niet.</li><li>Steek in de lobby zelf woorden in de pot, dan wordt daaruit getekend. Wie een woord bedacht, raadt het niet en krijgt wat de raders gemiddeld verdienen.</li><li>Op het einde kiest iedereen de mooiste tekening voor het Gouden Penseel.</li></ol></div>
   <p id="lrec" class="zeg mid"></p></div>
@@ -100,6 +101,6 @@ dialog#md{border:0;padding:18px;border-radius:26px;background:var(--diep);color:
 </div>
 <dialog id="md" aria-labelledby="mdt"><div class="kol"><div class="rij" style="flex-wrap:nowrap"><button type="button" class="lijn" data-m="" id="mterug" hidden>Terug</button><h2 id="mdt" style="flex:1"></h2><button type="button" class="lijn" data-m="dicht">Sluiten</button></div><div id="mdi" class="kol"></div></div></dialog>
 <script src="/qrcode.js"></script><script src="/figuren.js"></script>
-<script src="/wissel.js"></script><script src="/hoekqr.js"></script>
+<script src="/wissel.js"></script><script src="/hoekqr.js"></script><script src="/boot.js"></script>
 <script src="/tekenvijver.js"></script>
 </body></html>

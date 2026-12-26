@@ -1,13 +1,13 @@
 """Met de hele boot naar een spel op een andere server, en terug. Nu enkel Stille Waters.
 
 Enkel de twee servers praten met elkaar, via POST /api/overstap. Elke gsm krijgt daarna haar eigen link.
-  vraag     {spel, boot, sleutel, spelers: [{id, naam, host, koppel}]}      koppel: zie level.py
+  vraag     {spel, boot, sleutel, avond, spelers: [{id, naam, host, koppel, avond}]}      koppel: zie level.py, avond: zie avond.py
   antwoord  {links: [...], scherm}   links in de volgorde van spelers, scherm voor een groot scherm
 De sleutel van een boot gaat nooit naar een gsm. Wie ze niet kent, opent geen bestaande boot.
 """
 import collections, hmac, json, os, re, secrets, threading, time, urllib.error, urllib.request
 
-import level
+import avond, level
 
 S = None                                               # de spelserver, gekoppeld in server.py
 ANDER = {'stillewaters': os.environ.get('STILLE_WATERS_URL', 'https://stille-waters.onrender.com').rstrip('/')}
@@ -32,7 +32,7 @@ def vertrek(s, spel):
     s.sleutel = s.sleutel or secrets.token_urlsafe(24)
     nu = time.time()
     mee = sorted((p for p in s.spelers.values() if not p.kijker and nu - p.gezien < HIER), key=lambda p: p.id != s.host)
-    vraag = {'spel': spel, 'boot': s.code, 'sleutel': s.sleutel, 'spelers': [{'id': p.id, 'naam': p.naam, 'host': p.id == s.host, 'koppel': level.koppel(p.prof)} for p in mee]}
+    vraag = {'spel': spel, 'boot': s.code, 'sleutel': s.sleutel, 'avond': avond.pak(s.avond), 'spelers': [{'id': p.id, 'naam': p.naam, 'host': p.id == s.host, 'koppel': level.koppel(p.prof), 'avond': avond.sleutel(p)} for p in mee]}
     s.over = {'stap': 'bezig', 'spel': spel, 't': nu}
     threading.Thread(target=_haal, args=(s, s.over, vraag), daemon=True).start()
 
@@ -123,6 +123,7 @@ def ontvang(d, adres, basis):
     nu = time.time()
     S.leg_stil(s, True)
     s.naar, s.over = S.SPELLEN[spel], None
+    avond.neem_op(s, d.get('avond'))
     if s.naar:
         S.tekenvijver.bij(s)
     s.toegang = {k: t for k, t in s.toegang.items() if t['tot'] > nu} if len(s.toegang) < 1000 else {}
@@ -133,7 +134,7 @@ def ontvang(d, adres, basis):
             p.gezien = nu
             if x.get('host') is True and not p.kijker:
                 s.host = p.id
-        links.append(_link(s, basis, wie=p.id if p else None, naam=str(x.get('naam') or '')[:16], host=x.get('host') is True and not p))
+        links.append(_link(s, basis, wie=p.id if p else None, naam=str(x.get('naam') or '')[:16], host=x.get('host') is True and not p, avond=str(x.get('avond') or '')[:60]))
     return {'links': links, 'scherm': _link(s, basis, wie=None, naam='', host=False, kijker=True)}
 
 
@@ -166,5 +167,7 @@ def stap_in(s, d):
         if t['host']:
             s.host = p.id
         t.update(wie=None if t['kijker'] else p.id, host=False)
+    if t.get('avond') and not p.kijker:
+        s.avond.hernoem(t['avond'], avond.sleutel(p))
     p.gezien = time.time()
     return p

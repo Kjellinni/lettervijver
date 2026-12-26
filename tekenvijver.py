@@ -211,9 +211,13 @@ class Spel:
         self.fase, self.eind = 'toon', time.time() + TOON_TIJD
 
     def slot(self):
+        uit = self.fase == 'toon' and not self.nog()   # uitgespeeld, dus het telt voor de avondstand
         if self.fase in ('kies', 'teken'):
             self.woord = ''
         self.fase, self.eind = 'einde', 0
+        if uit:
+            aan = {p.id for p in self.mee()}
+            S.avond.tel(self.boot, 'tekenvijver', [(p, self.punten.get(p.id, 0)) for p in self.boot.spelers.values() if self.boot.speelt(p) and (p.id in aan or p.id in self.punten)])
         self.ruim_pot()
         if self.galerij:
             hoog = max(self.punten.values(), default=0)
@@ -334,7 +338,7 @@ class Spel:
     def beeld(self, p, d):
         nu, b, tekent = time.time(), self.boot, p.id == self.tekenaar
         merk, lijst = self.lijst()
-        uit = {'aan': True, 'vaart': S.overstap.beeld(b, p), 'fase': self.fase, 'ik': p.id, 'host': b.host, 'baas': p.id == b.host, 'speelt': b.speelt(p), 'kijkt': p.kijker, 'beheer': p.beheer, 'code': b.code, 'boot': b.naam,
+        uit = {'aan': True, 'vaart': S.overstap.beeld(b, p), 'avond': S.avond.merk(b, p), 'fase': self.fase, 'ik': p.id, 'host': b.host, 'baas': p.id == b.host, 'speelt': b.speelt(p), 'kijkt': p.kijker, 'beheer': p.beheer, 'code': b.code, 'boot': b.naam,
                'inst': {**self.inst, 'mee': b.inst['mee']}, 'spel': self.id, 'nr': self.nr, 'nog': self.nog() if self.fase != 'lobby' else 0, 'over': max(0, self.eind - nu), 'merk': merk,
                'groot': any(b.actief(q) and not b.speelt(q) for q in b.spelers.values()),
                'slot': b.op_slot, 'ban': [x[:2] for x in b.ban] if p.id == b.host or p.beheer else [],

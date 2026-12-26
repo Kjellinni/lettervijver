@@ -110,13 +110,14 @@ Spellen.start({
   async wissel(spel, stop) { try { const j = await api('wissel', { spel, stop }); if (j.wacht) return void await doe('stand'); location.replace(j.naar + '?s=' + ik.code) } catch (e) { return e.spel ? e.message : 'Geen verbinding. Probeer het zo nog eens.' } },
   weg: verlaat
 });
+Avond.start({ api, stand: () => B?.aan && ({ ik: B.ik, baas: mag(), kijkt: B.kijkt, loopt: B.fase !== 'lobby' && B.fase !== 'einde' }), pop: i => poppetje(wie(i)) });
 async function verlaat(naar = '/') { await api('weg').catch(() => { }); ik = null; ses.set('lv-ik', null); location.replace(naar) }
 
 // ---- Menu: wat in Lettervijver onder Meer staat, ook hier ----
 let blz = '', zeker = '', qrU = '';
 const bezigNu = () => ['kies', 'teken', 'toon'].includes(B.fase), knopM = (k, t, c = '') => `<button type="button" data-m="${k}" class="${c}">${t}</button>`;
 const MENU = {
-  '': ['Menu', () => `<div class="mk">${knopM('nodig', 'Uitnodigen')}${B.kijkt ? '' : knopM('naam', 'Naam en dier')}${mag() ? knopM('spelers', 'Spelers beheren') : ''}${knopM('uitleg', 'Zo werkt het')}${knopM('spellen', 'Alle spellen')}${mag() && B.fase !== 'lobby' ? zeker === 'lobby' ? `<div class="br9"><span class="nm">Het spel stopt voor iedereen.</span>${knopM('lobbyja', 'Ja, stoppen', 'ja')}${knopM('nee', 'Nee')}</div>` : knopM('lobby', 'Terug naar de lobby') : ''}${zeker === 'weg' ? `<div class="br9"><span class="nm">${B.baas ? 'Jij gaat van boord, en iemand anders wordt host.' : 'Jij gaat van boord. De anderen spelen verder.'}</span>${knopM('wegja', 'Ja, verlaten', 'ja')}${knopM('nee', 'Nee')}</div>` : knopM('weg', 'Spel verlaten', 'rood')}</div>`],
+  '': ['Menu', () => `<div class="mk">${knopM('nodig', 'Uitnodigen')}${B.kijkt ? '' : knopM('naam', 'Naam en dier')}${mag() ? knopM('spelers', 'Spelers beheren') : ''}${knopM('uitleg', 'Zo werkt het')}<button type="button" data-avond="1">Avondstand</button>${knopM('spellen', 'Alle spellen')}${mag() && B.fase !== 'lobby' ? zeker === 'lobby' ? `<div class="br9"><span class="nm">Het spel stopt voor iedereen.</span>${knopM('lobbyja', 'Ja, stoppen', 'ja')}${knopM('nee', 'Nee')}</div>` : knopM('lobby', 'Terug naar de lobby') : ''}${zeker === 'weg' ? `<div class="br9"><span class="nm">${B.baas ? 'Jij gaat van boord, en iemand anders wordt host.' : 'Jij gaat van boord. De anderen spelen verder.'}</span>${knopM('wegja', 'Ja, verlaten', 'ja')}${knopM('nee', 'Nee')}</div>` : knopM('weg', 'Spel verlaten', 'rood')}</div>`],
   nodig: ['Uitnodigen', () => `<div id="mqr">${$('qr').innerHTML}</div><p class="mid"><b class="hw" style="font-size:44px;letter-spacing:.12em">${B.code}</b><br>${esc($('lurl').textContent)}</p><div class="mk">${knopM('kopie', 'Kopieer link')}<a href="https://wa.me/?text=${encodeURIComponent('Teken mee in Tekenvijver: ' + qrU)}" target="_blank" rel="noopener">Deel via WhatsApp</a></div>`],
   naam: ['Naam en dier', () => { const p = wie(B.ik) || {}, eigen = (lok.get('lv-eigen') || '').split(',').filter(Boolean); return `<label for="mnaam">Jouw naam</label><input id="mnaam" maxlength="16" autocomplete="off" value="${esc(p.naam || '')}"><div class="dieren">${['eend', 'kikker', 'vis', 'slak', 'schildpad', 'zwaan', ...eigen].map(d => `<button type="button" data-dier="${esc(d)}" aria-label="${esc(d)}" aria-pressed="${d === p.dier}">${poppetje({ dier: d, kleur: p.kleur || 0 })}</button>`).join('')}</div>${knopM('naamok', 'Bewaren', 'main')}` }],
   spelers: ['Spelers', () => `${B.stand.filter(s => s[0] !== B.ik && wie(s[0])).map(s => { const p = wie(s[0]); return `<div class="br9">${poppetje(p)}<span class="nm">${zeker === p.id ? `${esc(p.naam)} van boord zetten?` : `${esc(p.naam)}<span class="t">${p.id === B.host ? 'host' : s[2] ? 'aan boord' : 'niet verbonden'}</span>`}</span>${zeker === p.id ? `<button type="button" class="ja" data-eruit="${p.id}">Ja, eruit</button>${knopM('nee', 'Nee')}` : `${B.baas && s[2] ? `<button type="button" data-host="${p.id}">Maak host</button>` : ''}${p.id === B.host && s[2] ? '' : `<button type="button" data-zeker="${p.id}">Eruit</button>`}`}</div>` }).join('') || '<p class="zeg">Er is nog niemand anders aan boord.</p>'}${B.ban.length ? `<h3>Van boord gezet</h3>${B.ban.map(([n, x]) => `<div class="br9"><span class="nm">${esc(x)}</span><button type="button" data-toe="${n}">Weer toelaten</button></div>`).join('')}` : ''}<div class="mk">${knopM('slot', B.slot ? 'Slot openen: iedereen mag weer binnen' : 'Op slot doen: niemand nieuw erbij')}</div>`],
@@ -158,6 +159,7 @@ function toonBeeld(b) {
   if (b.fase === 'teken' && b.tekenaar === b.ik) penStand(b);
   geluiden(was, b);
   if (b.fase !== 'lobby' || !b.speelt) potOpen = false;
+  Avond.ververs(b.avond);
   if (potOpen) { scherm('schrijf'); schrijf() } else if (b.fase === 'lobby') { scherm('lobby'); lobby() } else if (b.fase === 'schrijf') { scherm('schrijf'); schrijf() } else if (b.fase === 'einde') { scherm('einde'); einde() } else { scherm('spel'); spel() }
   Spellen.ververs(); menu(); toonHoekQr();
 }
@@ -340,6 +342,7 @@ let gal = { id: '' };
 function einde() {
   const l = [...B.stand].filter(s => wie(s[0])?.speelt && s[1] > 0).sort((a, b) => b[1] - a[1]), plaats = s => l.filter(x => x[1] > s[1]).length + 1, top = l.slice(0, 3);
   zet('podium', top.length ? [1, 0, 2].filter(i => top[i]).map(i => { const s = top[i], n = plaats(s); return `<div class="p${n}"><span class="hw" style="font-size:34px">${n}</span>${poppetje(wie(s[0]))}<b>${esc(wie(s[0]).naam)}</b><span class="hw" style="font-size:26px">${s[1]}</span></div>` }).join('') : '<h2>Deze keer scoorde niemand</h2>');
+  $('eav').hidden = !B.avond; zet('eav', Avond.regel());
   $('weer').hidden = $('lob').hidden = !mag(); $('ew').hidden = mag(); $('ew').textContent = 'De host kiest of er nog een spel komt.'; zet('esp', rijen()); $('ega').hidden = !B.bladen;
   if (gal.id !== B.spel && B.bladen) { gal = { id: B.spel, l: [] }; haalGalerij() }
   hartjes();

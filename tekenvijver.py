@@ -13,8 +13,8 @@ from tekenwoorden import WOORDEN
 
 S = None                                               # de spelserver, gekoppeld in server.py
 PAD = '/tekenvijver'
-OPTIES = {'lengte': (1, 2, 0), 'tijd': (60, 90, 120), 'niveau': (0, 1, 2)}   # lengte: keer dat iedereen tekent, 0 is zes tekeningen. niveau 2: eigen woorden uit de pot
-KORT, KIES_TIJD, TOON_TIJD, GALERIJ = 6, 15, 9, 40
+OPTIES = {'lengte': (1, 2, 3), 'tijd': (60, 90, 120), 'niveau': (0, 1, 2)}   # lengte: keer dat iedereen tekent. niveau 2: eigen woorden uit de pot
+KIES_TIJD, TOON_TIJD, STEM_TIJD, GALERIJ = 15, 9, 45, 60
 KLEUREN, DIKTES = 13, (8, 18, 40)                      # kleur 0 is de gom
 INKT, BIJ, KOST, STIP = 12000, 120, (1, 1.5, 2.5), 12  # volle pot, wat er per seconde bijkomt, verbruik per dikte, en een stip
 MAX_GETALLEN, MAX_OPS = 12000, 3000                    # per tekening, zodat een tekening nooit de server vult
@@ -55,8 +55,26 @@ def afstand(a, b):
     return rij[-1]
 
 
+def enkelvoud(w):
+    """Het woord zelf, en wat er het enkelvoud van kan zijn: kippen wordt kip, bomen boom, druiven druif, eieren ei."""
+    uit = {w}
+    for eind in ('en', 'eren', 's'):
+        k = w[:-len(eind)]
+        if not w.endswith(eind) or len(k) < 2:
+            continue
+        vormen = {k}
+        if k[-1] == k[-2]:
+            vormen.add(k[:-1])                         # kipp, kip
+        elif len(k) > 2 and k[-2] in 'aeou' and k[-3] not in 'aeiou':
+            vormen.add(k[:-1] + k[-2:])                # bom, boom
+        uit |= vormen | {v[:-1] + {'v': 'f', 'z': 's'}[v[-1]] for v in vormen if v[-1] in 'vz'}
+    return uit
+
+
 def bijna(gok, goed):
     for w in goed:
+        if enkelvoud(gok) & enkelvoud(w):
+            return True
         if len(gok) > 3 and afstand(gok, w) <= (2 if len(w) > 7 else 1):
             return True
         if len(w) > 2 and re.fullmatch(re.escape(w) + '(s|en|je|tje|pje|etje|jes|tjes)', gok):
@@ -77,6 +95,7 @@ class Spel:
         self.punten, self.getekend, self.geraden = {}, {}, {}
         self.nr, self.tekenaar, self.woord, self.keuze, self.niv = 0, None, '', [], 0
         self.ops, self.getallen, self.inkt, self.inkt_t = [], 0, INKT, 0
+        self.herkans = set()                           # wie zijn beurt al eens terugkreeg
         self.goed, self.gokt, self.vorig = {}, {}, ''      # vorig: het woord van de vorige tekening
         self.eind, self.start, self.open, self.winst, self.reden = 0, 0, [], {}, ''
         self.schrijvers, self.uit_pot = {}, False      # wie het woord van nu bedacht: profiel en naam
@@ -92,7 +111,7 @@ class Spel:
     def nog(self):
         """Hoeveel tekeningen er nog komen met wie nu aan boord is."""
         n = self.inst['lengte']
-        return max(0, KORT - self.nr) if not n else sum(max(0, n - self.getekend.get(p.id, 0)) for p in self.mee())
+        return sum(max(0, n - self.getekend.get(p.id, 0)) for p in self.mee())
 
     # ---- Verloop ----
     def begin(self):
@@ -113,8 +132,7 @@ class Spel:
         self.pot = [e for e in self.pot if not e['gezien'] and e['wie'] in aan]
 
     def doel(self):
-        n = len(self.mee())
-        return 3 if (self.inst['lengte'] * n or KORT) <= n else 5
+        return 3 if self.inst['lengte'] == 1 else 5
 
     def schrijf(self, p, tekst):
         w = ' '.join(''.join(c for c in str(tekst or '')[:80] if c.isprintable() and c != '|').split())
@@ -218,7 +236,8 @@ class Spel:
         uit = self.fase == 'toon' and not self.nog()   # uitgespeeld, dus het telt voor de avondstand
         if self.fase in ('kies', 'teken'):
             self.woord = ''
-        self.fase, self.eind = 'einde', 0
+        # Stemmen kan tot na de eindshow op het grote scherm. Wie niet stemt, houdt het Gouden Penseel dus niet tegen.
+        self.fase, self.eind = 'einde', time.time() + STEM_TIJD + 5 * len(self.galerij)
         if uit:
             aan = {p.id for p in self.mee()}
             S.avond.tel(self.boot, 'tekenvijver', [(p, self.punten.get(p.id, 0)) for p in self.boot.spelers.values() if self.boot.speelt(p) and (p.id in aan or p.id in self.punten)])
@@ -289,6 +308,9 @@ class Spel:
         if self.fase in ('kies', 'teken'):
             p = self.boot.spelers.get(self.tekenaar)
             if not p or not self.boot.actief(p) or not self.boot.speelt(p):
+                if not self.goed and self.tekenaar not in self.herkans:      # even weg: wie terugkomt, tekent later in het spel toch nog
+                    self.herkans.add(self.tekenaar)
+                    self.getekend[self.tekenaar] -= 1
                 return self.klaar('weg')
         if self.fase == 'schrijf':
             mee = self.mee()
@@ -308,6 +330,8 @@ class Spel:
                 self.hint(nu)
         elif self.fase == 'toon' and nu >= self.eind:
             self.volgende()
+        elif self.fase == 'einde' and nu >= self.eind:
+            self.reik_uit()
 
     def hint(self, nu):
         """Halfweg en op driekwart komt er een letter boven water."""

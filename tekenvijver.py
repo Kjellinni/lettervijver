@@ -123,8 +123,6 @@ class Spel:
             raise S.Fout(f'Dat is te lang. Een woord heeft hoogstens {MAX_WOORD} letters.')
         if len(kern(w)) < 2:
             raise S.Fout('Schrijf een woord met minstens 2 letters.')
-        if S.GROF.search(kern(w)):
-            raise S.Fout('Dat woord kan niet in de pot.')
         eigen = [e for e in self.pot if e['wie'] == p.prof]
         if any(kern(w) in namen(e['w']) for e in eigen):
             raise S.Fout('Dat woord heb je al.')

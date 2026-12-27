@@ -193,7 +193,10 @@ def potboot(n, woorden, lengte=1, **kw):
 s, ik, sp = potboot(3, [['de kat', 'Zon'], [], []], tv=True)
 assert sp.fase == 'schrijf' and stand(ik[0])['mijn'] == ['kat', 'Zon'] and stand(ik[1])['mijn'] == stand(ik[3])['mijn'] == [] and stand(ik[1])['pot'] == 2
 assert 'kat' not in json.dumps(stand(ik[1])) and 'kat' not in json.dumps(stand(ik[3]))
-assert 'al' in mis('teken_woord', {**ik[0], 'tekst': 'poes'}) and 'kan niet' in mis('teken_woord', {**ik[0], 'tekst': 'kutweer'})
+assert 'al' in mis('teken_woord', {**ik[0], 'tekst': 'poes'})
+for w in ('kutweer', 'knikker', 'hoera'):              # in de pot mag alles, ook scheldwoorden
+    assert S.verwerk('teken_woord', {**ik[0], 'tekst': w})['bij']
+    S.verwerk('teken_woordweg', {**ik[0], 'tekst': w})
 assert '2 letters' in mis('teken_woord', {**ik[0], 'tekst': '12|'}) and 'lang' in mis('teken_woord', {**ik[0], 'tekst': 'x' * 30})
 S.verwerk('teken_woordweg', {**ik[1], 'tekst': 'kat'})
 assert len(sp.pot) == 2                                # niet het woord van een ander

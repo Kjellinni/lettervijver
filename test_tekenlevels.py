@@ -128,6 +128,15 @@ S.verwerk('teken_hart', {**goed, 'blad': 1})
 n = xp(t)
 S.verwerk('teken_start', ik[0])
 assert xp(t) == n + 25 and not sp.oogst and not sp.goeds
+# Wie niet stemt, houdt het Gouden Penseel niet tegen: na een tijd wordt het toch uitgereikt
+sp3, ik3 = boot(3)
+S.verwerk('teken_start', ik3[0])
+t3 = teken(sp3, ik3, lambda t: [i for i in ik3 if i is not t])
+S.verwerk('teken_stop', ik3[0])
+S.verwerk('teken_hart', {**next(i for i in ik3 if i is not t3), 'blad': 1})
+assert not stand(t3)['uitgereikt'] and stand(t3)['over'] > 0
+sp3.eind = 1
+assert stand(t3)['uitgereikt'] and ['Gouden Penseel', 1, 25] in stand(t3)['oogst']['rijen']
 print('ok  vroeg stoppen')
 
 # Dragen

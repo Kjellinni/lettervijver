@@ -66,6 +66,11 @@ assert len({S.schoon(a) for a in alle}) == len(alle) and not [a for a in alle if
 assert [len(x) >= n for x, n in zip(T.WOORDEN, (250, 500, 500))] == [True] * 3
 print('ok  woordenlijst', len(alle))
 
+for w, g in (('kip', 'kippen'), ('boom', 'bomen'), ('druif', 'druiven'), ('ei', 'eieren'), ('vissen', 'vis'), ('fiets', 'feits')):
+    assert T.bijna(T.kern(g), {T.kern(w)}), (w, g)
+assert not T.bijna('ban', {'baan'}) and not T.bijna('bal', {'been'})
+print('ok  bijna juist')
+
 # Boot en toegang
 s, ik = boot(2)
 assert s.naar == '/tekenvijver' and S.verwerk('stand', ik[1])['beeld']['naar'] == '/tekenvijver'
@@ -133,6 +138,8 @@ s, ik, sp, t, (a, b) = begin()
 rest = [i for i in ik if i is not t]
 stap(rest, 25)
 assert sp.reden == 'weg' or sp.nr == 2
+stap(ik, 9)                                            # de tekenaar is terug: hij krijgt zijn beurt later opnieuw, maar maar een keer
+assert t['id'] in sp.herkans and sp.nr + sp.nog() == 4
 s, ik, sp, t, (a, b) = begin()
 S.verwerk('weg', t)
 assert stand(a)['fase'] == 'toon'
@@ -151,7 +158,7 @@ assert sp.fase == 'einde'
 print('ok  wegvallen')
 
 # Hele spellen met elke lengte
-for n, lengte in ((2, 1), (3, 2), (5, 0), (30, 0)):
+for n, lengte in ((2, 1), (3, 2), (5, 3), (30, 1)):
     s, ik = boot(n)
     S.verwerk('teken_inst', {**ik[0], 'naam': 'lengte', 'waarde': lengte})
     S.verwerk('teken_start', ik[0])
@@ -166,8 +173,8 @@ for n, lengte in ((2, 1), (3, 2), (5, 0), (30, 0)):
         while sp.fase == 'teken':
             stap(ik, 5)
         stap(ik, 10)
-    assert sp.nr == (6 if lengte == 0 else n * lengte), (n, lengte, sp.nr)
-    assert not lengte or set(sp.getekend.values()) == {lengte}
+    assert sp.nr == n * lengte, (n, lengte, sp.nr)
+    assert set(sp.getekend.values()) == {lengte}
     g = S.verwerk('teken_galerij', ik[0])['galerij']
     assert len(g) == sp.nr and json.loads(g[0]['ops'])[0] == ['l', 2, 1]
     van = next(i for i in ik if i['id'] == g[0]['wie'])
@@ -193,7 +200,10 @@ def potboot(n, woorden, lengte=1, **kw):
 s, ik, sp = potboot(3, [['de kat', 'Zon'], [], []], tv=True)
 assert sp.fase == 'schrijf' and stand(ik[0])['mijn'] == ['kat', 'Zon'] and stand(ik[1])['mijn'] == stand(ik[3])['mijn'] == [] and stand(ik[1])['pot'] == 2
 assert 'kat' not in json.dumps(stand(ik[1])) and 'kat' not in json.dumps(stand(ik[3]))
-assert 'al' in mis('teken_woord', {**ik[0], 'tekst': 'poes'}) and 'kan niet' in mis('teken_woord', {**ik[0], 'tekst': 'kutweer'})
+assert 'al' in mis('teken_woord', {**ik[0], 'tekst': 'poes'})
+for w in ('kutweer', 'knikker', 'hoera'):              # in de pot mag alles, ook scheldwoorden
+    assert S.verwerk('teken_woord', {**ik[0], 'tekst': w})['bij']
+    S.verwerk('teken_woordweg', {**ik[0], 'tekst': w})
 assert '2 letters' in mis('teken_woord', {**ik[0], 'tekst': '12|'}) and 'lang' in mis('teken_woord', {**ik[0], 'tekst': 'x' * 30})
 S.verwerk('teken_woordweg', {**ik[1], 'tekst': 'kat'})
 assert len(sp.pot) == 2                                # niet het woord van een ander
@@ -273,9 +283,9 @@ while sp.fase != 'einde':
 # Hele spellen: elk woord kan door iemand geraden worden, en een woord komt nooit twee keer
 random.seed(4)
 for ronde in range(150):
-    n, lengte, k = random.choice((2, 3, 4, 7)), random.choice((0, 1, 2)), random.choice((1, 3, 5))
+    n, lengte, k = random.choice((2, 3, 4, 7)), random.choice((1, 2, 3)), random.choice((1, 3, 5))
     s, ik, sp = potboot(n, [[f'woord {chr(97 + i)}{chr(97 + j)}' for j in range(k)] for i in range(n)], lengte)
-    totaal, gehad, uit_pot = n * lengte or 6, [], 0
+    totaal, gehad, uit_pot = n * lengte, [], 0
     S.verwerk('teken_teken', ik[0])
     while sp.fase != 'einde':
         t, raders = rol(s, ik)

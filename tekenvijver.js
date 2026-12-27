@@ -161,6 +161,7 @@ function toonBeeld(b) {
   if (b.ops && b.van === ops.length) { for (const o of b.ops) ops.push(o); speelAf(b.ops, b.van === 0 && b.ops.length > 3) }
   if (b.fase === 'teken' && b.tekenaar === b.ik) penStand(b);
   geluiden(was, b);
+  if (b.fase !== 'einde' || b.speelt) Show.stop();
   if (b.fase !== 'lobby' || !b.speelt) potOpen = false;
   Avond.ververs(b.avond);
   if (potOpen) { scherm('schrijf'); schrijf() } else if (b.fase === 'lobby') { scherm('lobby'); lobby() } else if (b.fase === 'schrijf') { scherm('schrijf'); schrijf() } else if (b.fase === 'einde') { scherm('einde'); einde() } else { scherm('spel'); spel() }
@@ -170,9 +171,9 @@ function geluiden(was, b) {
   if (!was?.aan) return; const ikT = b.tekenaar === b.ik;
   if (was.fase !== b.fase || was.nr !== b.nr) {
     if (b.fase === 'schrijf') toon([392, 523], 'triangle'); else if (b.fase === 'kies' && ikT) { toon([523, 659, 784], 'triangle'); navigator.vibrate?.([120, 60, 120]) } else if (b.fase === 'toon') toon(b.reden === 'iedereen' ? [523, 659, 784, 1047] : [392, 330], 'triangle'); else if (b.fase === 'einde') toon([523, 659, 784, 1047, 1319], 'triangle', .14);
-  } else if (b.fase === 'teken' && !b.speelt) { const n = x => x.stand.filter(s => s[3]).length; if (n(b) > n(was)) toon([784, 1047]) }
+  } else if (b.fase === 'teken' && (!b.speelt || ikT)) { const n = x => x.stand.filter(s => s[3]).length; if (n(b) > n(was)) { toon([784, 1047]); if (ikT) navigator.vibrate?.(60) } }
 }
-const rijen = (o = {}) => [...B.stand].filter(s => wie(s[0]) && wie(s[0]).speelt).sort((a, b) => o.vast ? 0 : b[1] - a[1]).slice(0, o.max || 100).map(s => {
+const rijen = (o = {}) => [...B.stand].filter(s => wie(s[0]) && wie(s[0]).speelt).sort((a, b) => o.vast ? 0 : b[1] - a[1]).filter((s, i, l) => { const max = o.max || 100, t = l.findIndex(x => x[0] === B.tekenaar); return i < (t >= max ? max - 1 : max) || i === t }).map(s => {      // wie tekent, staat er altijd bij
   const p = wie(s[0]);
   return `<li class="${s[2] ? '' : 'weg'} ${s[0] === B.ik ? 'ik' : ''} ${o.nu && s[3] ? 'goed' : ''}">${poppetje(p)}<span class="nm">${esc(p.naam)}${o.nu && B.tekenaar === s[0] ? '<br><span class="t">tekent</span>' : o.host ? `<br><span class="t">${s[0] === B.host ? 'host, ' : ''}level ${p.level}</span>` : ''}</span>${o.plus && s[4] ? `<span class="plus">+${s[4]}</span>` : ''}${o.host ? '' : `<span class="pt">${s[1]}</span>`}</li>`
 }).join('');
@@ -190,7 +191,7 @@ async function toonHoekQr() {
   await maakQr();
   if (B?.aan && !B.speelt && !$('qr').getClientRects().length && !$('mqr')?.getClientRects().length) hoekQr(qrU, B.code); else hoekQr();
 }
-const KEUS = [['lengte', 'Hoe lang?', [[1, 'Iedereen tekent 1 keer'], [2, '2 keer'], [0, '6 tekeningen']]], ['tijd', 'Tijd per tekening', [[60, '60 s'], [90, '90 s'], [120, '120 s']]], ['niveau', 'Woorden', [[0, 'Van makkelijk tot moeilijk'], [1, 'Enkel makkelijk'], [2, 'Onze eigen woorden']]], ['mee', 'Host speelt mee', [[true, 'Ja'], [false, 'Nee, dit is het grote scherm']]]];
+const KEUS = [['lengte', 'Hoeveel keer tekent iedereen?', [[1, '1 keer'], [2, '2 keer'], [3, '3 keer']]], ['tijd', 'Tijd per tekening', [[60, '60 s'], [90, '90 s'], [120, '120 s']]], ['niveau', 'Woorden', [[0, 'Van makkelijk tot moeilijk'], [1, 'Enkel makkelijk'], [2, 'Onze eigen woorden']]], ['mee', 'Host speelt mee', [[true, 'Ja'], [false, 'Nee, dit is het grote scherm']]]];
 const mag = () => B.baas || B.beheer;
 
 // ---- Levels: xp voor goed raden en tekenen, en beloningen die enkel hier bestaan (tekenlevels.js) ----
@@ -221,7 +222,7 @@ function lobby() {
   const n = B.stand.filter(s => s[2] && wie(s[0])?.speelt).length;
   $('ln').textContent = `Aan boord: ${n} ${n === 1 ? 'speler' : 'spelers'}`; boot(); $('begin').hidden = !mag(); $('begin').disabled = n < 2;
   $('lt').textContent = n < 2 ? 'Er zijn minstens 2 spelers nodig. Laat iemand de code scannen.' : mag() ? 'Start maar wanneer iedereen er is.' : 'Wachten tot de host start.';
-  zet('linst', KEUS.filter(k => k[0] !== 'mee' || B.baas).map(([k, t, l]) => `<div class="kol" style="gap:6px"><span>${t}</span><div class="keus" role="group" aria-label="${t}">${l.map(([v, x]) => `<button data-k="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${B.inst[k] === v}" ${mag() ? '' : 'disabled'}>${x}</button>`).join('')}</div></div>`).join(''));
+  zet('linst', KEUS.filter(k => k[0] !== 'mee' || B.baas).map(([k, t, l]) => `<div class="kol" style="gap:6px"><span>${t}</span><div class="keus" role="group" aria-label="${t}">${l.map(([v, x]) => `<button data-k="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${B.inst[k] === v}" ${mag() ? '' : 'disabled'}>${x}</button>`).join('')}</div>${k === 'lengte' && n > 1 ? `<span class="zeg">Met ${n} spelers zijn dat ${n * B.inst.lengte} tekeningen.</span>` : ''}</div>`).join(''));
   $('llevel').hidden = !B.level; if (B.level) { zet('llv', xpBalk(B.level) + straks(B.level.volgend)); $('lkast').hidden = B.level.l < 5 }
   if (!recordOk && B.speelt) { recordOk = true; record('lrec') }
 }
@@ -287,15 +288,24 @@ function spel() {
     const n = b.stand.filter(x => x[3]).length; $('gm').hidden = false; $('gm').className = 'goed';
     $('gm').textContent = b.woord ? `${b.schreef?.length ? `Bedacht door ${b.schreef.join(' en ')}. ` : ''}${{ iedereen: 'Iedereen vond het!', over: 'De host sloeg de tekening over.', weg: `${t?.naam || 'De tekenaar'} is van boord.` }[b.reden] || (n ? `${n} ${n === 1 ? 'speler vond' : 'spelers vonden'} het.` : 'Niemand vond het.')}` : b.reden === 'weg' ? 'De tekenaar is van boord. We gaan verder.' : 'De tekening is overgeslagen.';
   }
-  zet('ssp', rijen({ nu: 1, plus: b.fase === 'toon', max: b.speelt ? 100 : 9 }));
-  $('hostk').hidden = !mag(); $('sla').textContent = b.fase === 'toon' ? 'Meteen verder' : 'Tekening overslaan';
-  schaal();
+  zet('ssp', rijen({ nu: 1, plus: b.fase === 'toon', max: b.speelt ? 100 : 18 }));
+  $('ssp').classList.toggle('veel', !b.speelt && b.stand.filter(x => wie(x[0])?.speelt).length > 9);
+  if (ikT && b.fase === 'teken') { const g = b.stand.filter(x => x[3] && wie(x[0])); zet('gev', `<span>${g.length ? `${g.length} ${g.length === 1 ? 'speler vond' : 'spelers vonden'} het` : 'Nog niemand vond het'}</span>${g.map(x => poppetje(wie(x[0]))).join('')}`) }
+  $('hostk').hidden = !mag(); slaKnop();
+  toets();
 }
 // Een lang woord krimpt, anders loopt het op een gsm onder de klok door
 function maskHtml(m) { const w = [[]]; m.forEach(c => c === ' ' ? w.push([]) : w.at(-1).push(c)); const n = Math.max(...w.map(x => x.length)); return w.map(x => `<span style="font-size:min(1em,calc((100vw - 125px)/${(n * .7).toFixed(1)}))">${x.map(c => c === null ? '<i></i>' : `<i class="v">${esc(c)}</i>`).join('')}</span>`).join('') }
 $('over').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { toon([523, 784]); doe('kies', { i: +b.dataset.i, nr: B.nr }) } };
 $('toonb').onclick = () => { tekenHier = !tekenHier; ses.set('tv-hier', tekenHier ? '1' : '0'); ops = []; opsNr = B.nr; leeg(); plan(0); spel() };
-$('sla').onclick = () => doe('verder', { nr: B.nr });
+// Overslaan vraagt een tweede tik, en vlak na een wissel telt een tik niet: anders kost een dubbele tik op Meteen verder iemand zijn beurt
+let slaZeker = '', slaSinds = 0, slaBeeld = '';
+function slaKnop() { const nu = B.spel + B.nr + B.fase; if (slaBeeld !== nu) { slaBeeld = nu; slaZeker = ''; slaSinds = Date.now() } $('sla').textContent = B.fase === 'toon' ? 'Meteen verder' : slaZeker ? 'Zeker? Tik nog eens' : 'Tekening overslaan' }
+$('sla').onclick = () => {
+  if (Date.now() - slaSinds < 700) return;
+  if (B.fase !== 'toon' && !slaZeker) { const z = slaZeker = slaBeeld + Date.now(); setTimeout(() => { if (slaZeker === z) { slaZeker = ''; slaKnop() } }, 4000); return slaKnop() }
+  slaZeker = ''; doe('verder', { nr: B.nr });
+};
 let stopZeker = 0; $('stop').onclick = () => { if (Date.now() - stopZeker < 4000) { stopZeker = 0; $('stop').textContent = 'Spel stoppen'; return doe('stop') } stopZeker = Date.now(); $('stop').textContent = 'Zeker? Tik nog eens'; setTimeout(() => $('stop').textContent = 'Spel stoppen', 4000) };
 $('gf').onsubmit = async e => {
   e.preventDefault(); const v = $('gi').value.trim(); if (!v) return; const nr = B.nr, g = (await doe('gok', { tekst: v }))?.gok; if (B?.nr !== nr) return;
@@ -321,6 +331,10 @@ class Blad {
 const blad = new Blad(cx); let wacht = [], raf = 0, rafT = 0;
 function schaal() { const w = Math.round(cv.clientWidth * Math.min(2, devicePixelRatio || 1)); if (w && Math.abs(w - cv.width) > 1) { cv.width = cv.height = w; blad.alles() } }
 addEventListener('resize', schaal);
+// Staat op een kleine gsm het toetsenbord open, dan krijgt de tekening alle plaats die overblijft
+const zicht = window.visualViewport;
+function toets() { const h = zicht?.height || innerHeight; document.body.classList.toggle('toets', nuS === 'spel' && !$('gf').hidden && innerWidth < 600 && h < 520); document.body.style.setProperty('--vh', h + 'px'); schaal() }
+zicht?.addEventListener('resize', toets);
 function leeg() { wacht = []; blad.l = []; blad.alles(); uit = []; penWeg() }
 // Kijkers zien de lijn vloeiend groeien, ook al komt ze in stukjes binnen
 function speelAf(nieuw, meteen) {
@@ -375,24 +389,61 @@ $('maten').onclick = e => { const b = e.target.closest('button'); if (!b) return
 let gal = { id: '' };
 function einde() {
   const l = [...B.stand].filter(s => wie(s[0])?.speelt && s[1] > 0).sort((a, b) => b[1] - a[1]), plaats = s => l.filter(x => x[1] > s[1]).length + 1, top = l.slice(0, 3);
-  zet('podium', top.length ? [1, 0, 2].filter(i => top[i]).map(i => { const s = top[i], n = plaats(s); return `<div class="p${n}"><span class="hw" style="font-size:34px">${n}</span>${poppetje(wie(s[0]))}<b>${esc(wie(s[0]).naam)}</b><span class="hw" style="font-size:26px">${s[1]}</span></div>` }).join('') : '<h2>Deze keer scoorde niemand</h2>');
+  Show.start(); zet('podium', top.length ? [1, 0, 2].filter(i => top[i]).map(i => { const s = top[i], n = plaats(s); return `<div class="p${n}"><span class="hw" style="font-size:34px">${n}</span>${poppetje(wie(s[0]))}<b>${esc(wie(s[0]).naam)}</b><span class="hw" style="font-size:26px">${s[1]}</span></div>` }).join('') : '<h2>Deze keer scoorde niemand</h2>');
   $('eav').hidden = !B.avond; zet('eav', Avond.regel());
   $('weer').hidden = $('lob').hidden = !mag(); $('ew').hidden = mag(); $('ew').textContent = 'De host kiest of er nog een spel komt.'; zet('esp', rijen()); $('ega').hidden = !B.bladen; oogst();
   if (gal.id !== B.spel && B.bladen) { gal = { id: B.spel, l: [] }; haalGalerij() }
   hartjes();
 }
 async function haalGalerij() {
-  const j = await doe('galerij'); if (!j?.galerij) { gal.id = ''; return } gal.l = j.galerij.map(g => ({ ...g, ops: JSON.parse(g.ops), eigen: g.wie === B.ik })); Galerij.ken(gal.l);
+  const j = await doe('galerij'); if (!j?.galerij) { gal.id = ''; return } gal.l = j.galerij.map(g => ({ ...g, ops: JSON.parse(g.ops), eigen: g.wie === B.ik })); Galerij.ken(gal.l); Show.start();
   zet('gal', gal.l.map(g => `<figure data-nr="${g.nr}"><canvas width="440" height="440" role="img" aria-label="Tekening van ${esc(g.naam)}: ${esc(g.woord)}"></canvas><figcaption><span class="hw">${esc(g.woord)}</span><span>${esc(g.naam)}, ${g.goed} keer geraden</span><button data-hart="${g.nr}"></button>${Galerij.knoppen(g)}</figcaption></figure>`).join(''));
   $$('#gal canvas').forEach((c, i) => { const b = new Blad(c.getContext('2d')); b.alles(); for (const o of gal.l[i].ops) b.doe(o) }); hartjes()
 }
 function hartjes() {
   const h = B.harten || {}, hoog = Math.max(0, ...Object.values(h)), eigen = (gal.l || []).filter(g => g.wie === B.ik).length;
-  $('egt').textContent = B.uitgereikt ? 'Het Gouden Penseel is uitgereikt.' : B.speelt ? (gal.l?.length > eigen ? 'Welke tekening is de mooiste? Geef één stem voor het Gouden Penseel.' : '') : 'Stem op je gsm voor het Gouden Penseel.';
+  $('egt').textContent = B.uitgereikt ? 'Het Gouden Penseel is uitgereikt.' : B.speelt ? (gal.l?.length > eigen ? 'Welke tekening is de mooiste? Geef één stem voor het Gouden Penseel.' + (B.over > 0 ? ` Nog ${Math.ceil(B.over)} seconden.` : '') : '') : 'Stem op je gsm voor het Gouden Penseel.';
   Galerij.tel(B.lach);
   $$('#gal figure').forEach(f => { const nr = +f.dataset.nr, g = gal.l.find(x => x.nr === nr), n = h[nr] || 0, k = f.querySelector('[data-hart]'); f.classList.toggle('best', n > 0 && n === hoog); k.setAttribute('aria-pressed', B.hart === nr); k.disabled = !B.speelt || g.wie === B.ik || B.uitgereikt; k.textContent = `${n > 0 && n === hoog ? 'Gouden Penseel: ' : ''}${n} ${n === 1 ? 'stem' : 'stemmen'}` })
 }
 $('gal').onclick = e => { const b = e.target.closest('[data-hart]'); if (b) { toon([659, 880]); doe('hart', { blad: +b.dataset.hart }) } };
+
+// ---- Eindshow: het grote scherm toont elke tekening nog eens groot, en daarna wie het Gouden Penseel wint ----
+const Show = (() => {
+  let bezig = '', gezien = '', gewonnen = '', stap = 0, tik = 0, raf = 0;
+  const el = $('show'), c = $('showb').getContext('2d'), rust = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  // Een tekening groeit opnieuw, in de tijd die ze krijgt
+  function teken(ops, ms) {
+    cancelAnimationFrame(raf); const b = new Blad(c), l = []; b.alles();
+    for (const o of ops) if (typeof o[0] === 'number') for (let i = 0; i < o.length; i += 2)l.push([o[i], o[i + 1]]); else l.push(o);
+    if (rust || !ms) return l.forEach(o => b.doe(o));
+    const t0 = performance.now(); let n = 0;
+    (function stukje() { const tot = Math.min(l.length, Math.ceil(l.length * (performance.now() - t0) / ms)); while (n < tot) b.doe(l[n++]); if (n < l.length) raf = requestAnimationFrame(stukje) })();
+  }
+  const beeld = (g, boven, onder, ms) => { el.hidden = false; $('showt').textContent = boven; $('showw').textContent = g.woord; $('showp').innerHTML = `${poppetje(wie(g.wie))}<b>${esc(g.naam)}</b>`; $('shown').textContent = onder; const m = Math.min(1000, Math.round($('showb').clientWidth * Math.min(2, devicePixelRatio || 1))); $('showb').width = $('showb').height = m; teken(g.ops, ms) };
+  function volgend() {
+    clearTimeout(tik); if (!bezig) return; const l = gal.l;
+    if (stap >= l.length) { dicht(); return penseel() }
+    const g = l[stap++], ms = l.length > 12 ? 3500 : 5500;
+    el.classList.remove('goud'); beeld(g, `Tekening ${stap} van ${l.length}`, g.goed ? `${g.goed} keer geraden` : 'Niemand vond het', ms * .55); toon([392 + 40 * (stap % 6)], 'triangle'); tik = setTimeout(volgend, ms);
+  }
+  function dicht() { clearTimeout(tik); cancelAnimationFrame(raf); bezig = ''; el.hidden = true }
+  function penseel() {
+    if (bezig || !B.uitgereikt || gewonnen === B.spel) return; gewonnen = B.spel;
+    const h = B.harten || {}, hoog = Math.max(...Object.values(h)), l = gal.l.filter(g => h[g.nr] === hoog); if (!l.length) return;
+    let i = 0; bezig = 'goud'; el.classList.add('goud');
+    (function een() { clearTimeout(tik); if (i >= l.length || !bezig) return dicht(); beeld(l[i++], l.length > 1 ? 'Gedeeld Gouden Penseel' : 'Het Gouden Penseel', `${hoog} ${hoog === 1 ? 'stem' : 'stemmen'}`, 2500); toon([523, 659, 784, 1047, 1319], 'triangle', .14); tik = setTimeout(een, l.length > 1 ? 6000 : 10000) })();
+  }
+  $('showx').onclick = () => { const goud = bezig === 'goud'; dicht(); if (!goud) penseel() };
+  return {
+    start() {
+      if (B?.fase !== 'einde' || B.speelt || gal.id !== B.spel || !gal.l?.length) return;
+      if (gezien !== B.spel && ses.get('tv-show') !== B.spel) { gezien = B.spel; ses.set('tv-show', B.spel); if (B.uitgereikt) gewonnen = ''; bezig = 'rij'; stap = 0; return volgend() }
+      penseel();
+    },
+    stop() { if (bezig) dicht() }
+  };
+})();
 
 // ---- Begin: wie al aan boord is in Lettervijver, hoeft niets in te vullen ----
 (async () => {

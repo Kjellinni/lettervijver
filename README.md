@@ -56,4 +56,5 @@ In Tekenvijver verdien je xp met goed raden en goed tekenen (`tekenlevels.py`). 
 
 ## Bronnen
 Woordenlijst: Stichting OpenTaal (https://www.opentaal.org), CC BY 3.0, gefilterd en zonder accenten.
+Aangevuld met werkwoorden en hun vervoegingen: de werkwoorden komen uit spacy-lookups-data (https://github.com/explosion/spacy-lookups-data, MIT), de ontbrekende vormen zijn volgens de gewone regels gemaakt. Aanvoegende wijs (kome, werke) en eerder geschrapte verouderde woorden horen er niet bij.
 QR-code: qrcode-generator, Copyright (c) 2009 Kazuhiko Arase, MIT-licentie.

@@ -297,7 +297,10 @@ function spel() {
     const n = b.stand.filter(x => x[3]).length; $('gm').hidden = false; $('gm').className = 'goed';
     $('gm').textContent = b.woord ? `${b.schreef?.length ? `Bedacht door ${b.schreef.join(' en ')}. ` : ''}${{ iedereen: 'Iedereen vond het!', over: 'De host sloeg de tekening over.', weg: `${t?.naam || 'De tekenaar'} is van boord.` }[b.reden] || (n ? `${n} ${n === 1 ? 'speler vond' : 'spelers vonden'} het.` : 'Niemand vond het.')}` : b.reden === 'weg' ? 'De tekenaar is van boord. We gaan verder.' : 'De tekening is overgeslagen.';
   }
-  zet('wiet', [[b.tekenaar, 'penseel'], ...(b.idee || []).slice(0, 2).map(i => [i, 'lamp'])].filter(x => wie(x[0])).map(([i, k]) => `<span>${poppetje(wie(i))}${teken1(k)}</span>`).join(''));
+  // Hoeveel raders het woord al vonden. Wie tekent of het woord bedacht, telt niet mee.
+  const raders = b.stand.filter(x => x[0] !== b.tekenaar && !b.idee?.includes(x[0]) && wie(x[0])?.speelt && (x[2] || x[3])), vond = raders.filter(x => x[3]).length;
+  $('wiet').hidden = b.fase !== 'teken' || ikT;
+  zet('wiet', [[b.tekenaar, 'penseel'], ...(b.idee || []).slice(0, 2).map(i => [i, 'lamp'])].filter(x => wie(x[0])).map(([i, k]) => `<span class="w1">${poppetje(wie(i))}${teken1(k)}</span>`).join('') + `<span class="tel"><b>${vond}/${raders.length}</b> ${vond === 1 ? 'raadde' : 'raadden'} het</span>`);
   zet('ssp', rijen({ nu: 1, plus: b.fase === 'toon', max: b.speelt ? 100 : 18 }));
   $('ssp').classList.toggle('veel', !b.speelt && b.stand.filter(x => wie(x[0])?.speelt).length > 9);
   if (ikT && b.fase === 'teken') { const g = b.stand.filter(x => x[3] && wie(x[0])); zet('gev', `<span>${g.length ? `${g.length} ${g.length === 1 ? 'speler vond' : 'spelers vonden'} het` : 'Nog niemand vond het'}</span>${g.map(x => poppetje(wie(x[0]))).join('')}`) }

@@ -102,7 +102,7 @@ $('jtv').onclick = () => aanBoord(true, !$('jcode').value.trim());
 
 // ---- Schermen ----
 let nuS = '';
-function scherm(s) { if (nuS !== s) { nuS = s; for (const x of ['join', 'wacht', 'lobby', 'schrijf', 'spel', 'einde']) $(x).hidden = x !== s; scrollTo(0, 0) } $('spelk').hidden = $('menuk').hidden = s === 'join' || s === 'wacht'; document.body.classList.toggle('pennen', s === 'spel' && B?.tekenaar === B?.ik) }
+function scherm(s) { if (nuS !== s) { nuS = s; for (const x of ['join', 'wacht', 'lobby', 'schrijf', 'spel', 'einde']) $(x).hidden = x !== s; scrollTo(0, 0) } $('spelk').hidden = $('menuk').hidden = s === 'join' || s === 'wacht'; document.body.classList.toggle('pennen', s === 'spel' && B?.tekenaar === B?.ik); toets() }
 const naarLetters = () => location.replace('/?s=' + ik.code);
 $('wga').onclick = naarLetters; $('spelk').onclick = () => { toon([523]); Spellen.open() };
 Spellen.start({
@@ -255,8 +255,9 @@ function schrijf() {
   $('pu').textContent = !doet ? 'Schrijf op je gsm woorden om te tekenen.' : klaar ? 'Je woorden zitten in de pot. We wachten op de anderen.' : n < b.doel ? `Schrijf er minstens ${b.doel}. Hou ze geheim.` : n < b.max ? `Dat volstaat. Meer mag, tot ${b.max}.` : 'Je hebt er genoeg.';
   $('pf').hidden = !doet || klaar || n >= b.max; $('paf').hidden = !doet || !n && !inLobby; $('paf').textContent = inLobby ? 'Terug naar de lobby' : klaar ? 'Toch nog iets veranderen' : 'Ik ben klaar'; $('paf').className = klaar ? 'lijn' : 'main';
   zet('pl', doet ? b.mijn.map(w => `<li><span class="nm">${esc(w)}</span>${klaar ? '' : `<button type="button" class="lijn" data-weg="${esc(w)}" aria-label="${esc(w)} weghalen">Weg</button>`}</li>`).join('') : '');
+  toets();
   // Links, enkel poppetjes: wie al indiende staat er helder met een vinkje. Past niet iedereen, dan telt het laatste vakje de rest.
-  const plek = innerWidth < 700 ? 8 : 10, toon1 = mee.length > plek ? mee.slice(0, plek - 1) : mee;
+  const plek = document.body.classList.contains('toets') ? 7 : innerWidth < 700 ? 8 : 10, toon1 = mee.length > plek ? mee.slice(0, plek - 1) : mee;
   $('pn').innerHTML = `<b>${af}/${mee.length}</b>${af === 1 ? 'diende in' : 'dienden in'}`; $('pwie').classList.toggle('alles', af === mee.length);
   zet('psp', toon1.map(s => { const p = wie(s[0]), k = b.af.includes(p.id); return `<li class="${k ? 'in' : ''}" role="img" aria-label="${esc(p.naam)}: ${k ? 'diende in' : 'nog bezig'}">${poppetje(p)}${k ? '<svg class="vink" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M7 12.500l3.500 3.500 7-7.500"/></svg>' : ''}</li>` }).join('') + (mee.length > toon1.length ? `<li class="rest">+${mee.length - toon1.length}</li>` : ''));
   $('pgo').hidden = !mag(); $('pgo').disabled = !b.pot || mee.length < 2;
@@ -296,6 +297,7 @@ function spel() {
     const n = b.stand.filter(x => x[3]).length; $('gm').hidden = false; $('gm').className = 'goed';
     $('gm').textContent = b.woord ? `${b.schreef?.length ? `Bedacht door ${b.schreef.join(' en ')}. ` : ''}${{ iedereen: 'Iedereen vond het!', over: 'De host sloeg de tekening over.', weg: `${t?.naam || 'De tekenaar'} is van boord.` }[b.reden] || (n ? `${n} ${n === 1 ? 'speler vond' : 'spelers vonden'} het.` : 'Niemand vond het.')}` : b.reden === 'weg' ? 'De tekenaar is van boord. We gaan verder.' : 'De tekening is overgeslagen.';
   }
+  zet('wiet', [[b.tekenaar, 'penseel'], ...(b.idee || []).slice(0, 2).map(i => [i, 'lamp'])].filter(x => wie(x[0])).map(([i, k]) => `<span>${poppetje(wie(i))}${teken1(k)}</span>`).join(''));
   zet('ssp', rijen({ nu: 1, plus: b.fase === 'toon', max: b.speelt ? 100 : 18 }));
   $('ssp').classList.toggle('veel', !b.speelt && b.stand.filter(x => wie(x[0])?.speelt).length > 9);
   if (ikT && b.fase === 'teken') { const g = b.stand.filter(x => x[3] && wie(x[0])); zet('gev', `<span>${g.length ? `${g.length} ${g.length === 1 ? 'speler vond' : 'spelers vonden'} het` : 'Nog niemand vond het'}</span>${g.map(x => poppetje(wie(x[0]))).join('')}`) }
@@ -339,9 +341,9 @@ class Blad {
 const blad = new Blad(cx); let wacht = [], raf = 0, rafT = 0;
 function schaal() { const w = Math.round(cv.clientWidth * Math.min(2, devicePixelRatio || 1)); if (w && Math.abs(w - cv.width) > 1) { cv.width = cv.height = w; blad.alles() } }
 addEventListener('resize', schaal);
-// Staat op een kleine gsm het toetsenbord open, dan krijgt de tekening alle plaats die overblijft
+// Staat op een kleine gsm het toetsenbord open, dan schuift alles dichter bij elkaar en krijgt de tekening de plaats die overblijft
 const zicht = window.visualViewport;
-function toets() { const h = zicht?.height || innerHeight; document.body.classList.toggle('toets', nuS === 'spel' && !$('gf').hidden && innerWidth < 600 && h < 520); document.body.style.setProperty('--vh', h + 'px'); schaal() }
+function toets() { const h = zicht?.height || innerHeight; document.body.classList.toggle('toets', (nuS === 'spel' && !$('gf').hidden || nuS === 'schrijf' && !$('pf').hidden) && innerWidth < 600 && h < 520); document.body.style.setProperty('--vh', h + 'px'); schaal() }
 zicht?.addEventListener('resize', toets);
 function leeg() { wacht = []; blad.l = []; blad.alles(); uit = []; penWeg() }
 // Kijkers zien de lijn vloeiend groeien, ook al komt ze in stukjes binnen

@@ -181,7 +181,7 @@ const TEKENS = {
 const teken1 = k => `<span class="tk" role="img" aria-label="${TEKENS[k][0]}"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="#14283a" stroke-width="1.300" stroke-linecap="round" stroke-linejoin="round">${TEKENS[k][1]}</svg></span>`;
 const rijen = (o = {}) => [...B.stand].filter(s => wie(s[0]) && wie(s[0]).speelt).sort((a, b) => o.vast ? 0 : b[1] - a[1]).filter((s, i, l) => { const max = o.max || 100, t = l.findIndex(x => x[0] === B.tekenaar); return i < (t >= max ? max - 1 : max) || i === t }).map(s => {      // wie tekent, staat er altijd bij
   const p = wie(s[0]);
-  return `<li class="${s[2] ? '' : 'weg'} ${s[0] === B.ik ? 'ik' : ''} ${o.nu && s[3] ? 'goed' : ''}">${poppetje(p)}<span class="nm">${esc(p.naam)}${o.nu && B.tekenaar === s[0] ? '<br><span class="t">tekent</span>' : o.host ? `<br><span class="t">${s[0] === B.host ? 'host, ' : ''}level ${p.level}</span>` : ''}</span>${o.nu && B.tekenaar === s[0] ? teken1('penseel') : ''}${o.nu && B.idee?.includes(s[0]) ? teken1('lamp') : ''}${o.plus && s[4] ? `<span class="plus">+${s[4]}</span>` : ''}${o.host ? '' : `<span class="pt">${s[1]}</span>`}</li>`
+  return `<li class="${s[2] ? '' : 'weg'} ${s[0] === B.ik ? 'ik' : ''} ${o.nu && s[3] ? 'goed' : ''}">${poppetje(p)}${o.nu && s[3] ? VINK : ''}<span class="nm">${esc(p.naam)}${o.nu && B.tekenaar === s[0] ? '<br><span class="t">tekent</span>' : o.host ? `<br><span class="t">${s[0] === B.host ? 'host, ' : ''}level ${p.level}</span>` : ''}</span>${o.nu && B.tekenaar === s[0] ? teken1('penseel') : ''}${o.nu && B.idee?.includes(s[0]) ? teken1('lamp') : ''}${o.plus && s[4] ? `<span class="plus">+${s[4]}</span>` : ''}${o.host ? '' : `<span class="pt">${s[1]}</span>`}</li>`
 }).join('');
 
 let adres = null;
@@ -249,6 +249,7 @@ let potOpen = false;
 const potTekst = () => B.pot === 1 ? '1 woord in de pot' : `${B.pot} woorden in de pot`, potje = id => $$(`#${id} .br`).forEach((x, i) => x.style.display = i < B.pot ? '' : 'none');
 $('potje').innerHTML = $('lpotje').innerHTML;
 $('lpk').onclick = () => { toon([523]); potOpen = true; scherm('schrijf'); schrijf(); $('pi').focus() };
+const VINK = '<svg class="vink" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M7 12.500l3.500 3.500 7-7.500"/></svg>';
 function schrijf() {
   const inLobby = B.fase === 'lobby', b = B, doet = b.speelt, klaar = !inLobby && b.af.includes(b.ik), n = b.mijn.length, mee = b.stand.filter(s => s[2] && wie(s[0])?.speelt), af = mee.filter(s => b.af.includes(s[0])).length;
   $('pw').textContent = potTekst(); potje('potje'); $('pwie').hidden = inLobby;
@@ -260,7 +261,7 @@ function schrijf() {
   // Past niet iedereen, dan telt het laatste vakje de rest.
   const namen = !doet && innerWidth >= 700, plek = namen ? 20 : document.body.classList.contains('toets') ? 7 : innerWidth < 700 ? 8 : 10, toon1 = mee.length > plek ? mee.slice(0, plek - 1) : mee;
   $('pn').innerHTML = `<b>${af}/${mee.length}</b>${af === 1 ? 'diende in' : 'dienden in'}`; $('pwie').classList.toggle('alles', af === mee.length); $('pwie').classList.toggle('namen', namen); $('pwie').classList.toggle('twee', namen && mee.length > 10);
-  zet('psp', toon1.map(s => { const p = wie(s[0]), k = b.af.includes(p.id); return `<li class="${k ? 'in' : ''}" role="img" aria-label="${esc(p.naam)}: ${k ? 'diende in' : 'nog bezig'}">${poppetje(p)}${k ? '<svg class="vink" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M7 12.500l3.500 3.500 7-7.500"/></svg>' : ''}${namen ? `<span class="nm">${esc(p.naam)}</span>` : ''}</li>` }).join('') + (mee.length > toon1.length ? `<li class="rest">+${mee.length - toon1.length}</li>` : ''));
+  zet('psp', toon1.map(s => { const p = wie(s[0]), k = b.af.includes(p.id); return `<li class="${k ? 'in' : ''}" role="img" aria-label="${esc(p.naam)}: ${k ? 'diende in' : 'nog bezig'}">${poppetje(p)}${k ? VINK : ''}${namen ? `<span class="nm">${esc(p.naam)}</span>` : ''}</li>` }).join('') + (mee.length > toon1.length ? `<li class="rest">+${mee.length - toon1.length}</li>` : ''));
   $('pgo').hidden = !mag(); $('pgo').disabled = !b.pot || mee.length < 2;
 }
 $('pf').onsubmit = async e => { e.preventDefault(); const v = $('pi').value.trim(); if (!v) return; if ((await doe('woord', { tekst: v }))?.bij) { toon([523, 392]); if ($('pi').value.trim() === v) $('pi').value = '' } $('pi').focus() };
@@ -274,6 +275,11 @@ $('pgo').onclick = () => { toon([392, 523, 659]); doe('teken') };
 
 // ---- Tijdens een tekening ----
 let getoond = '';
+// Poppetjes van de raders: groen met een vinkje voor wie het woord al vond. Is er te weinig plaats, dan staan die vooraan en telt het laatste vakje de rest.
+function raadIco(l, max) {
+  const vol = l.length > max, toon1 = vol ? [...l].sort((x, y) => !!y[3] - !!x[3]).slice(0, max - 1) : l;
+  return toon1.map(x => { const p = wie(x[0]); return `<i class="${x[3] ? 'in' : ''}" role="img" aria-label="${esc(p.naam)}: ${x[3] ? 'raadde het' : 'raadt nog'}">${poppetje(p)}${x[3] ? VINK : ''}</i>` }).join('') + (vol ? `<i class="rest">+${l.length - toon1.length}</i>` : '');
+}
 function spel() {
   const b = B, ikT = b.tekenaar === b.ik, t = wie(b.tekenaar), naam = esc(t?.naam || 'Iemand'), s = $('spel'), goed = b.stand.find(x => x[0] === b.ik)?.[3];
   s.classList.toggle('pen', ikT && b.fase === 'teken'); s.classList.toggle('tv', !b.speelt); s.classList.toggle('toon', b.fase === 'toon'); s.classList.toggle('zonder', b.fase === 'teken' && !ziet());
@@ -301,7 +307,8 @@ function spel() {
   // Hoeveel raders het woord al vonden. Wie tekent of het woord bedacht, telt niet mee.
   const raders = b.stand.filter(x => x[0] !== b.tekenaar && !b.idee?.includes(x[0]) && wie(x[0])?.speelt && (x[2] || x[3])), vond = raders.filter(x => x[3]).length;
   $('wiet').hidden = b.fase !== 'teken' || ikT;
-  zet('wiet', [[b.tekenaar, 'penseel'], ...(b.idee || []).slice(0, 2).map(i => [i, 'lamp'])].filter(x => wie(x[0])).map(([i, k]) => `<span class="w1">${poppetje(wie(i))}${teken1(k)}</span>`).join('') + `<span class="tel"><b>${vond}/${raders.length}</b> ${vond === 1 ? 'raadde' : 'raadden'} het</span>`);
+  zet('wiet', [[b.tekenaar, 'penseel'], ...(b.idee || []).slice(0, 2).map(i => [i, 'lamp'])].filter(x => wie(x[0])).map(([i, k]) => `<span class="w1">${poppetje(wie(i))}${teken1(k)}</span>`).join('') + `<span class="tel"><b>${vond}/${raders.length}</b> ${vond === 1 ? 'raadde' : 'raadden'} het</span><span class="w2">${raadIco(raders, 5)}</span>`);
+  zet('rwie', b.fase === 'teken' && !ikT ? raadIco(raders, ziet() ? Math.max(3, Math.floor(((zicht?.height || innerHeight) - 180) / 41)) : 14) : '');
   zet('ssp', rijen({ nu: 1, plus: b.fase === 'toon', max: b.speelt ? 100 : 18 }));
   $('ssp').classList.toggle('veel', !b.speelt && b.stand.filter(x => wie(x[0])?.speelt).length > 9);
   if (ikT && b.fase === 'teken') { const g = b.stand.filter(x => x[3] && wie(x[0])); zet('gev', `<span>${g.length ? `${g.length} ${g.length === 1 ? 'speler vond' : 'spelers vonden'} het` : 'Nog niemand vond het'}</span>${g.map(x => poppetje(wie(x[0]))).join('')}`) }

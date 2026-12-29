@@ -256,10 +256,11 @@ function schrijf() {
   $('pf').hidden = !doet || klaar || n >= b.max; $('paf').hidden = !doet || !n && !inLobby; $('paf').textContent = inLobby ? 'Terug naar de lobby' : klaar ? 'Toch nog iets veranderen' : 'Ik ben klaar'; $('paf').className = klaar ? 'lijn' : 'main';
   zet('pl', doet ? b.mijn.map(w => `<li><span class="nm">${esc(w)}</span>${klaar ? '' : `<button type="button" class="lijn" data-weg="${esc(w)}" aria-label="${esc(w)} weghalen">Weg</button>`}</li>`).join('') : '');
   toets();
-  // Links, enkel poppetjes: wie al indiende staat er helder met een vinkje. Past niet iedereen, dan telt het laatste vakje de rest.
-  const plek = document.body.classList.contains('toets') ? 7 : innerWidth < 700 ? 8 : 10, toon1 = mee.length > plek ? mee.slice(0, plek - 1) : mee;
-  $('pn').innerHTML = `<b>${af}/${mee.length}</b>${af === 1 ? 'diende in' : 'dienden in'}`; $('pwie').classList.toggle('alles', af === mee.length);
-  zet('psp', toon1.map(s => { const p = wie(s[0]), k = b.af.includes(p.id); return `<li class="${k ? 'in' : ''}" role="img" aria-label="${esc(p.naam)}: ${k ? 'diende in' : 'nog bezig'}">${poppetje(p)}${k ? '<svg class="vink" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M7 12.500l3.500 3.500 7-7.500"/></svg>' : ''}</li>` }).join('') + (mee.length > toon1.length ? `<li class="rest">+${mee.length - toon1.length}</li>` : ''));
+  // Links poppetjes: wie al indiende staat er in het groen met een vinkje. Op het grote scherm staat de naam erbij, op een gsm is daar geen plaats voor.
+  // Past niet iedereen, dan telt het laatste vakje de rest.
+  const namen = !doet && innerWidth >= 700, plek = namen ? 20 : document.body.classList.contains('toets') ? 7 : innerWidth < 700 ? 8 : 10, toon1 = mee.length > plek ? mee.slice(0, plek - 1) : mee;
+  $('pn').innerHTML = `<b>${af}/${mee.length}</b>${af === 1 ? 'diende in' : 'dienden in'}`; $('pwie').classList.toggle('alles', af === mee.length); $('pwie').classList.toggle('namen', namen); $('pwie').classList.toggle('twee', namen && mee.length > 10);
+  zet('psp', toon1.map(s => { const p = wie(s[0]), k = b.af.includes(p.id); return `<li class="${k ? 'in' : ''}" role="img" aria-label="${esc(p.naam)}: ${k ? 'diende in' : 'nog bezig'}">${poppetje(p)}${k ? '<svg class="vink" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M7 12.500l3.500 3.500 7-7.500"/></svg>' : ''}${namen ? `<span class="nm">${esc(p.naam)}</span>` : ''}</li>` }).join('') + (mee.length > toon1.length ? `<li class="rest">+${mee.length - toon1.length}</li>` : ''));
   $('pgo').hidden = !mag(); $('pgo').disabled = !b.pot || mee.length < 2;
 }
 $('pf').onsubmit = async e => { e.preventDefault(); const v = $('pi').value.trim(); if (!v) return; if ((await doe('woord', { tekst: v }))?.bij) { toon([523, 392]); if ($('pi').value.trim() === v) $('pi').value = '' } $('pi').focus() };

@@ -28,7 +28,11 @@ header{display:flex;align-items:center;gap:8px}header h1{flex:1;white-space:nowr
 #lspel ol{margin:0;padding-left:1.3em;display:grid;gap:4px;color:var(--zacht)}
 @media(max-width:800px){#lobby{grid-template-columns:minmax(0,1fr)}#lqr{grid-template-columns:132px minmax(0,1fr);gap:2px 16px;padding:12px;order:1;justify-items:start;text-align:left;align-content:center}#lqr #qr{grid-row:1/4;width:132px;padding:6px;border-radius:12px}#lqr h2{font-size:26px;align-self:end}#lcode{font-size:44px}#lurl{font-size:14px;overflow-wrap:anywhere;align-self:start}#lobby>.kol{display:contents}#lobby #lstart,#lobby #lpot{order:0}#lobby .vak{order:2}#lobby #lqr{order:1}#lobby #lboot{order:-1}#lrec{order:3}}
 #lpot{grid-template-columns:84px minmax(0,1fr);align-items:center}#lpk{grid-column:1/-1;min-height:54px;background:var(--schuim);color:var(--inkt);font-size:19px}
-#schrijf{display:grid;gap:14px;width:min(100%,620px);margin:0 auto}#pf{display:flex;gap:8px}#pf input{flex:1}#pf button{background:var(--schuim);color:var(--inkt);min-height:54px}#pl li{padding:4px 6px 4px 18px}#pl .nm{font:400 24px/1.2 "Caveat Brush",Nunito,system-ui,sans-serif}#pl button{min-height:44px}
+#schrijf{display:flex;align-items:flex-start;gap:14px;width:min(100%,760px);margin:0 auto}#pmid{flex:1}
+#pwie{flex:none;width:72px;background:var(--vak);border-radius:18px 22px 16px 24px;padding:10px 4px 12px;display:grid;justify-items:center;gap:10px}#pwie.alles{background:#2b6a5f}#pn{text-align:center;font-size:13px;line-height:1.2}#pn b{display:block;font:400 32px/1 "Caveat Brush",Nunito,system-ui,sans-serif;color:var(--zon)}
+#psp{list-style:none;margin:0;padding:0;display:grid;gap:8px}#psp li{position:relative;width:46px;height:46px}#psp .dier{width:46px;height:46px;opacity:.35;filter:grayscale(1)}#psp .in .dier{opacity:1;filter:none;box-shadow:0 0 0 3px var(--schuim)}#psp .vink{position:absolute;right:-7px;bottom:-5px;width:22px;height:22px}.vink circle{fill:var(--schuim)}.vink path{fill:none;stroke:var(--inkt);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}#psp .rest{display:grid;place-items:center;border-radius:50%;background:#ffffff14}
+@media(min-width:900px){#pwie{width:104px}#pn{font-size:16px}#pn b{font-size:46px}#psp li,#psp .dier{width:56px;height:56px}#schrijf{width:min(100%,900px)}}
+.tk{flex:none;width:30px;height:30px;border-radius:50%;background:var(--blad);display:grid;place-items:center}.tk svg{width:22px;height:22px}#ssp.veel .tk{width:24px;height:24px}#ssp.veel .tk svg{width:18px;height:18px}#pf{display:flex;gap:8px}#pf input{flex:1}#pf button{background:var(--schuim);color:var(--inkt);min-height:54px}#pl li{padding:4px 6px 4px 18px}#pl .nm{font:400 24px/1.2 "Caveat Brush",Nunito,system-ui,sans-serif}#pl button{min-height:44px}
 /* Tijdens het tekenen */
 #spel{flex:1;display:grid;gap:10px;grid-template-columns:minmax(0,1fr);align-content:start;--b:min(100%,calc(100dvh - 250px))}
 #kop{display:flex;align-items:center;gap:12px}#kop .mask{flex:1}#klok{flex:none;width:58px;height:58px;position:relative;display:grid;place-items:center;font:400 27px/1 "Caveat Brush",Nunito,system-ui,sans-serif}#klok svg{position:absolute;inset:0;transform:rotate(-90deg)}#klok circle{fill:none;stroke:var(--vak);stroke-width:7}#klok circle+circle{stroke:var(--schuim)}#klok.nip circle+circle{stroke:var(--koraal)}
@@ -101,9 +105,11 @@ dialog#md{border:0;padding:18px;border-radius:26px;background:var(--diep);color:
 </section>
 
 <section id="schrijf" hidden>
+ <aside id="pwie"><p id="pn" role="status"></p><ul id="psp"></ul></aside>
+ <div class="kol" id="pmid">
  <div class="vak mid" id="pk"><svg id="potje" viewBox="0 0 120 116" width="132" aria-hidden="true"></svg><h2 id="pw" role="status"></h2><p class="zeg" id="pu"></p></div>
- <div class="kol"><form id="pf"><input id="pi" maxlength="28" autocomplete="off" autocapitalize="none" enterkeyhint="send" placeholder="Iets om te tekenen" aria-label="Jouw woord voor de pot"><button>In de pot</button></form><ul class="sp" id="pl" aria-label="Jouw woorden"></ul><button type="button" class="main" id="paf"></button></div>
- <div class="vak" id="pwie"><h3 id="pn"></h3><ul class="sp" id="psp"></ul><button type="button" class="lijn" id="pgo">Niet wachten, nu tekenen</button></div>
+ <div class="kol"><form id="pf"><input id="pi" maxlength="28" autocomplete="off" autocapitalize="none" enterkeyhint="send" placeholder="Jouw woord" aria-label="Jouw woord voor de pot"><button>In de pot</button></form><ul class="sp" id="pl" aria-label="Jouw woorden"></ul><button type="button" class="main" id="paf"></button><button type="button" class="lijn" id="pgo">Niet wachten, nu tekenen</button></div>
+ </div>
 </section>
 
 <section id="spel" hidden>

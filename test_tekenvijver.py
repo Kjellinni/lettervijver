@@ -249,9 +249,10 @@ S.verwerk('teken_teken', ik[0])
 sp.tekenaar = ik[3]['id']
 S.verwerk('teken_kies', {**ik[3], 'i': 0, 'nr': 1})
 assert sp.woord == 'olifant' and stand(ik[0])['eigen'] and stand(ik[1])['woord'] == 'olifant' and stand(ik[2])['woord'] is None
+assert stand(ik[2])['idee'] == [ik[0]['id'], ik[1]['id']]      # het lampje: wie het bedacht, maar niet wat
 assert gok(ik[0], 'olifant') is None and gok(ik[2], 'olifant') == 'goed' and sp.reden == 'iedereen'
 assert sp.punten[ik[0]['id']] == sp.punten[ik[1]['id']] == sp.punten[ik[2]['id']] == 12
-assert stand(ik[2])['schreef'] == ['S0', 'S1']
+assert stand(ik[2])['schreef'] == ['S0', 'S1'] and stand(ik[2])['idee'] == [ik[0]['id'], ik[1]['id']]
 
 # Niemand krijgt woorden van een ander, ook niet verstopt in wat de server stuurt. Enkel de tekenaar ziet zijn keuze.
 lijsten = [['walnoot', 'pepermolen', 'tuinslang'], ['zadel', 'kapstok', 'wieldop'], ['draaideur', 'zeepbel', 'nietmachine'], []]

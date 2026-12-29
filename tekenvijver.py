@@ -447,6 +447,7 @@ class Spel:
             eigen = p.prof in self.schrijvers and not tekent and b.speelt(p)
             weet = tekent or eigen or p.id in self.goed or self.fase == 'toon'
             uit['eigen'] = eigen
+            uit['idee'] = [q.id for q in b.spelers.values() if q.prof in self.schrijvers and b.speelt(q)]      # wie het woord bedacht, nooit het woord zelf
             uit.update(niv=self.niv, tijd=self.inst['tijd'], woord=w if weet else None,
                        masker=[c if not c.isalpha() or weet or i in self.open else None for i, c in enumerate(w)], inkt=round(self.inkt_nu()), n=len(self.ops))
             van = d.get('vanaf')                       # enkel wie de tekening toont, vraagt ze op

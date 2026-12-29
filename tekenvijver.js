@@ -308,7 +308,7 @@ function spel() {
   const raders = b.stand.filter(x => x[0] !== b.tekenaar && !b.idee?.includes(x[0]) && wie(x[0])?.speelt && (x[2] || x[3])), vond = raders.filter(x => x[3]).length;
   $('wiet').hidden = b.fase !== 'teken' || ikT;
   zet('wiet', [[b.tekenaar, 'penseel'], ...(b.idee || []).slice(0, 2).map(i => [i, 'lamp'])].filter(x => wie(x[0])).map(([i, k]) => `<span class="w1">${poppetje(wie(i))}${teken1(k)}</span>`).join('') + `<span class="tel"><b>${vond}/${raders.length}</b> ${vond === 1 ? 'raadde' : 'raadden'} het</span><span class="w2">${raadIco(raders, 5)}</span>`);
-  zet('rwie', b.fase === 'teken' && !ikT ? raadIco(raders, ziet() ? Math.max(3, Math.floor(((zicht?.height || innerHeight) - 180) / 41)) : 14) : '');
+  zet('rwie', b.fase === 'teken' && !ikT ? raadIco(raders, ziet() ? Math.max(3, Math.floor(((zicht?.height || innerHeight) - 120) / 41)) : 14) : '');
   zet('ssp', rijen({ nu: 1, plus: b.fase === 'toon', max: b.speelt ? 100 : 18 }));
   $('ssp').classList.toggle('veel', !b.speelt && b.stand.filter(x => wie(x[0])?.speelt).length > 9);
   if (ikT && b.fase === 'teken') { const g = b.stand.filter(x => x[3] && wie(x[0])); zet('gev', `<span>${g.length ? `${g.length} ${g.length === 1 ? 'speler vond' : 'spelers vonden'} het` : 'Nog niemand vond het'}</span>${g.map(x => poppetje(wie(x[0]))).join('')}`) }
@@ -331,6 +331,8 @@ let stopZeker = 0; $('stop').onclick = () => { if (Date.now() - stopZeker < 4000
 $('gf').onsubmit = async e => {
   e.preventDefault(); const v = $('gi').value.trim(); if (!v) return; const nr = B.nr, g = (await doe('gok', { tekst: v }))?.gok; if (B?.nr !== nr) return;
   const m = $('gm'); if (g === 'goed') { toon([659, 784, 1047], 'triangle'); navigator.vibrate?.(80); $('gi').blur() } else if (g === 'bijna') { toon([440, 494]); m.className = 'bijna'; m.textContent = `Bijna! "${v}" is er dichtbij.`; $('gi').select() } else if (g === 'fout') { toon([220], 'sine'); m.className = ''; m.textContent = `Nee, geen ${v}.`; $('gi').value = '' } else if (g === 'traag') { m.className = ''; m.textContent = 'Rustig, een gok per keer.' }
+  // Met het toetsenbord open ligt dit bericht boven op de tekening, dus het gaat vanzelf weer weg
+  const zei = m.textContent; if (zei && g !== 'goed') setTimeout(() => { if (document.body.classList.contains('toets') && m.textContent === zei) m.textContent = '' }, 2500);
 };
 let tikS = -1;
 setInterval(() => {

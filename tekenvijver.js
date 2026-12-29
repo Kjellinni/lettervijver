@@ -102,7 +102,7 @@ $('jtv').onclick = () => aanBoord(true, !$('jcode').value.trim());
 
 // ---- Schermen ----
 let nuS = '';
-function scherm(s) { if (nuS !== s) { nuS = s; for (const x of ['join', 'wacht', 'lobby', 'schrijf', 'spel', 'einde']) $(x).hidden = x !== s; scrollTo(0, 0) } $('spelk').hidden = $('menuk').hidden = s === 'join' || s === 'wacht'; document.body.classList.toggle('pennen', s === 'spel' && B?.tekenaar === B?.ik) }
+function scherm(s) { if (nuS !== s) { nuS = s; for (const x of ['join', 'wacht', 'lobby', 'schrijf', 'spel', 'einde']) $(x).hidden = x !== s; scrollTo(0, 0) } $('spelk').hidden = $('menuk').hidden = s === 'join' || s === 'wacht'; document.body.classList.toggle('pennen', s === 'spel' && B?.tekenaar === B?.ik); toets() }
 const naarLetters = () => location.replace('/?s=' + ik.code);
 $('wga').onclick = naarLetters; $('spelk').onclick = () => { toon([523]); Spellen.open() };
 Spellen.start({
@@ -173,9 +173,15 @@ function geluiden(was, b) {
     if (b.fase === 'schrijf') toon([392, 523], 'triangle'); else if (b.fase === 'kies' && ikT) { toon([523, 659, 784], 'triangle'); navigator.vibrate?.([120, 60, 120]) } else if (b.fase === 'toon') toon(b.reden === 'iedereen' ? [523, 659, 784, 1047] : [392, 330], 'triangle'); else if (b.fase === 'einde') toon([523, 659, 784, 1047, 1319], 'triangle', .14);
   } else if (b.fase === 'teken' && (!b.speelt || ikT)) { const n = x => x.stand.filter(s => s[3]).length; if (n(b) > n(was)) { toon([784, 1047]); if (ikT) navigator.vibrate?.(60) } }
 }
+// Penseel bij wie tekent, lampje bij wie het woord bedacht
+const TEKENS = {
+  penseel: ['tekent', '<path d="M20.500 2.500q2 2-1 5.500l-7 8-4-4 8-7q2.500-3.500 4-2.500z" fill="#ff7a5c"/><path d="M8.500 12l4 4-1.500 1.500-4-4z" fill="#8a97a0"/><path d="M6.500 14q4 0 4 4-2 4-8.500 3.500 2-1.500 2-4 0-3 2.500-3.500z" fill="#8a4fc9"/>'],
+  lamp: ['bedacht het woord', '<path d="M12 2a7 7 0 0 1 4 12.700V17H8v-2.300A7 7 0 0 1 12 2z" fill="#ffc93c"/><path d="M9 19.200h6M10.200 21.600h3.600" stroke-width="2"/><path d="M10 11l2 2 2-2M12 13v4" fill="none"/>']
+};
+const teken1 = k => `<span class="tk" role="img" aria-label="${TEKENS[k][0]}"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="#14283a" stroke-width="1.300" stroke-linecap="round" stroke-linejoin="round">${TEKENS[k][1]}</svg></span>`;
 const rijen = (o = {}) => [...B.stand].filter(s => wie(s[0]) && wie(s[0]).speelt).sort((a, b) => o.vast ? 0 : b[1] - a[1]).filter((s, i, l) => { const max = o.max || 100, t = l.findIndex(x => x[0] === B.tekenaar); return i < (t >= max ? max - 1 : max) || i === t }).map(s => {      // wie tekent, staat er altijd bij
   const p = wie(s[0]);
-  return `<li class="${s[2] ? '' : 'weg'} ${s[0] === B.ik ? 'ik' : ''} ${o.nu && s[3] ? 'goed' : ''}">${poppetje(p)}<span class="nm">${esc(p.naam)}${o.nu && B.tekenaar === s[0] ? '<br><span class="t">tekent</span>' : o.host ? `<br><span class="t">${s[0] === B.host ? 'host, ' : ''}level ${p.level}</span>` : ''}</span>${o.plus && s[4] ? `<span class="plus">+${s[4]}</span>` : ''}${o.host ? '' : `<span class="pt">${s[1]}</span>`}</li>`
+  return `<li class="${s[2] ? '' : 'weg'} ${s[0] === B.ik ? 'ik' : ''} ${o.nu && s[3] ? 'goed' : ''}">${poppetje(p)}<span class="nm">${esc(p.naam)}${o.nu && B.tekenaar === s[0] ? '<br><span class="t">tekent</span>' : o.host ? `<br><span class="t">${s[0] === B.host ? 'host, ' : ''}level ${p.level}</span>` : ''}</span>${o.nu && B.tekenaar === s[0] ? teken1('penseel') : ''}${o.nu && B.idee?.includes(s[0]) ? teken1('lamp') : ''}${o.plus && s[4] ? `<span class="plus">+${s[4]}</span>` : ''}${o.host ? '' : `<span class="pt">${s[1]}</span>`}</li>`
 }).join('');
 
 let adres = null;
@@ -249,8 +255,11 @@ function schrijf() {
   $('pu').textContent = !doet ? 'Schrijf op je gsm woorden om te tekenen.' : klaar ? 'Je woorden zitten in de pot. We wachten op de anderen.' : n < b.doel ? `Schrijf er minstens ${b.doel}. Hou ze geheim.` : n < b.max ? `Dat volstaat. Meer mag, tot ${b.max}.` : 'Je hebt er genoeg.';
   $('pf').hidden = !doet || klaar || n >= b.max; $('paf').hidden = !doet || !n && !inLobby; $('paf').textContent = inLobby ? 'Terug naar de lobby' : klaar ? 'Toch nog iets veranderen' : 'Ik ben klaar'; $('paf').className = klaar ? 'lijn' : 'main';
   zet('pl', doet ? b.mijn.map(w => `<li><span class="nm">${esc(w)}</span>${klaar ? '' : `<button type="button" class="lijn" data-weg="${esc(w)}" aria-label="${esc(w)} weghalen">Weg</button>`}</li>`).join('') : '');
-  $('pn').textContent = `${af} van ${mee.length} klaar`;
-  zet('psp', mee.map(s => { const p = wie(s[0]), k = b.af.includes(p.id); return `<li class="${k ? 'goed' : ''}">${poppetje(p)}<span class="nm">${esc(p.naam)}</span><span class="t">${k ? 'klaar' : 'schrijft'}</span></li>` }).join(''));
+  toets();
+  // Links, enkel poppetjes: wie al indiende staat er helder met een vinkje. Past niet iedereen, dan telt het laatste vakje de rest.
+  const plek = document.body.classList.contains('toets') ? 7 : innerWidth < 700 ? 8 : 10, toon1 = mee.length > plek ? mee.slice(0, plek - 1) : mee;
+  $('pn').innerHTML = `<b>${af}/${mee.length}</b>${af === 1 ? 'diende in' : 'dienden in'}`; $('pwie').classList.toggle('alles', af === mee.length);
+  zet('psp', toon1.map(s => { const p = wie(s[0]), k = b.af.includes(p.id); return `<li class="${k ? 'in' : ''}" role="img" aria-label="${esc(p.naam)}: ${k ? 'diende in' : 'nog bezig'}">${poppetje(p)}${k ? '<svg class="vink" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M7 12.500l3.500 3.500 7-7.500"/></svg>' : ''}</li>` }).join('') + (mee.length > toon1.length ? `<li class="rest">+${mee.length - toon1.length}</li>` : ''));
   $('pgo').hidden = !mag(); $('pgo').disabled = !b.pot || mee.length < 2;
 }
 $('pf').onsubmit = async e => { e.preventDefault(); const v = $('pi').value.trim(); if (!v) return; if ((await doe('woord', { tekst: v }))?.bij) { toon([523, 392]); if ($('pi').value.trim() === v) $('pi').value = '' } $('pi').focus() };
@@ -288,6 +297,10 @@ function spel() {
     const n = b.stand.filter(x => x[3]).length; $('gm').hidden = false; $('gm').className = 'goed';
     $('gm').textContent = b.woord ? `${b.schreef?.length ? `Bedacht door ${b.schreef.join(' en ')}. ` : ''}${{ iedereen: 'Iedereen vond het!', over: 'De host sloeg de tekening over.', weg: `${t?.naam || 'De tekenaar'} is van boord.` }[b.reden] || (n ? `${n} ${n === 1 ? 'speler vond' : 'spelers vonden'} het.` : 'Niemand vond het.')}` : b.reden === 'weg' ? 'De tekenaar is van boord. We gaan verder.' : 'De tekening is overgeslagen.';
   }
+  // Hoeveel raders het woord al vonden. Wie tekent of het woord bedacht, telt niet mee.
+  const raders = b.stand.filter(x => x[0] !== b.tekenaar && !b.idee?.includes(x[0]) && wie(x[0])?.speelt && (x[2] || x[3])), vond = raders.filter(x => x[3]).length;
+  $('wiet').hidden = b.fase !== 'teken' || ikT;
+  zet('wiet', [[b.tekenaar, 'penseel'], ...(b.idee || []).slice(0, 2).map(i => [i, 'lamp'])].filter(x => wie(x[0])).map(([i, k]) => `<span class="w1">${poppetje(wie(i))}${teken1(k)}</span>`).join('') + `<span class="tel"><b>${vond}/${raders.length}</b> ${vond === 1 ? 'raadde' : 'raadden'} het</span>`);
   zet('ssp', rijen({ nu: 1, plus: b.fase === 'toon', max: b.speelt ? 100 : 18 }));
   $('ssp').classList.toggle('veel', !b.speelt && b.stand.filter(x => wie(x[0])?.speelt).length > 9);
   if (ikT && b.fase === 'teken') { const g = b.stand.filter(x => x[3] && wie(x[0])); zet('gev', `<span>${g.length ? `${g.length} ${g.length === 1 ? 'speler vond' : 'spelers vonden'} het` : 'Nog niemand vond het'}</span>${g.map(x => poppetje(wie(x[0]))).join('')}`) }
@@ -331,9 +344,9 @@ class Blad {
 const blad = new Blad(cx); let wacht = [], raf = 0, rafT = 0;
 function schaal() { const w = Math.round(cv.clientWidth * Math.min(2, devicePixelRatio || 1)); if (w && Math.abs(w - cv.width) > 1) { cv.width = cv.height = w; blad.alles() } }
 addEventListener('resize', schaal);
-// Staat op een kleine gsm het toetsenbord open, dan krijgt de tekening alle plaats die overblijft
+// Staat op een kleine gsm het toetsenbord open, dan schuift alles dichter bij elkaar en krijgt de tekening de plaats die overblijft
 const zicht = window.visualViewport;
-function toets() { const h = zicht?.height || innerHeight; document.body.classList.toggle('toets', nuS === 'spel' && !$('gf').hidden && innerWidth < 600 && h < 520); document.body.style.setProperty('--vh', h + 'px'); schaal() }
+function toets() { const h = zicht?.height || innerHeight; document.body.classList.toggle('toets', (nuS === 'spel' && !$('gf').hidden || nuS === 'schrijf' && !$('pf').hidden) && innerWidth < 600 && h < 520); document.body.style.setProperty('--vh', h + 'px'); schaal() }
 zicht?.addEventListener('resize', toets);
 function leeg() { wacht = []; blad.l = []; blad.alles(); uit = []; penWeg() }
 // Kijkers zien de lijn vloeiend groeien, ook al komt ze in stukjes binnen
